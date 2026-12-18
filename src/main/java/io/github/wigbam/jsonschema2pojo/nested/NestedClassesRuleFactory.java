@@ -82,8 +82,14 @@ public class NestedClassesRuleFactory extends RuleFactory {
      * Recover enclosing object schemas from JSON pointer paths instead of
      * placing a referenced type in whichever class happened to request it.
      */
-    List<Schema> lexicalAncestors(Schema schema) {
-        List<Schema> ancestors = new ArrayList<>();
+    record LexicalAncestor(Schema schema, String keyword) {
+        boolean isStructural() {
+            return keyword.equals("items") || keyword.equals("extends");
+        }
+    }
+
+    List<LexicalAncestor> lexicalAncestors(Schema schema) {
+        List<LexicalAncestor> ancestors = new ArrayList<>();
         if (schema == null || schema.getId() == null) return ancestors;
         String fragment = schema.getId().getFragment();
         if (fragment == null || !fragment.startsWith("/")) return ancestors;
@@ -104,8 +110,8 @@ public class NestedClassesRuleFactory extends RuleFactory {
                 default -> { return new ArrayList<>(); }
             }
             if (i < tokens.length - 1) {
-                ancestors.add(0, getSchemaStore().create(document, "#" + path,
-                        getGenerationConfig().getRefFragmentPathDelimiters()));
+                ancestors.add(0, new LexicalAncestor(getSchemaStore().create(document, "#" + path,
+                        getGenerationConfig().getRefFragmentPathDelimiters()), keyword));
             }
         }
         return ancestors;
@@ -113,8 +119,8 @@ public class NestedClassesRuleFactory extends RuleFactory {
 
     JClassContainer objectContainer(JClassContainer candidate, Schema schema) {
         if (schema == null || schema.getParent() == schema) return candidate.getPackage();
-        for (Schema ancestor : lexicalAncestors(schema)) {
-            if (ancestor.getJavaType() instanceof JDefinedClass owner) return owner;
+        for (LexicalAncestor ancestor : lexicalAncestors(schema)) {
+            if (ancestor.schema().getJavaType() instanceof JDefinedClass owner) return owner;
         }
         JType root = schema.getGrandParent().getJavaType();
         if (root instanceof JDefinedClass owner) {

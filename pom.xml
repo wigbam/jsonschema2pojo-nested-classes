@@ -54,6 +54,7 @@
           <executions><execution><id>sources</id><goals><goal>jar-no-fork</goal></goals></execution></executions>
         </plugin>
         <plugin><artifactId>maven-javadoc-plugin</artifactId><version>3.11.2</version>
+          <configuration><notimestamp>true</notimestamp></configuration>
           <executions><execution><id>javadoc</id><goals><goal>jar</goal></goals></execution></executions>
         </plugin>
         <plugin><artifactId>maven-gpg-plugin</artifactId><version>3.2.8</version>

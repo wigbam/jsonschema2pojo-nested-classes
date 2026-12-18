@@ -26,3 +26,5 @@ jobs:
         run: echo "EXTENSION_VERSION=$(python scripts/project-version.py)" >> "$GITHUB_ENV"
       - name: Test baseline-built JAR with selected upstream version
         run: mvn -B -ntp -f consumer-tests/maven/pom.xml "-Dextension.version=$EXTENSION_VERSION" -Dupstream.version=${{ matrix.upstream }} clean verify
+      - name: Run full regression suite against selected upstream API
+        run: mvn -B -ntp -Djsonschema2pojo.version=${{ matrix.upstream }} clean verify

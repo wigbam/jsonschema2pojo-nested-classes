@@ -46,9 +46,9 @@ public class Order {
 
 ## Installation
 
-The extension is published to Maven Central as `io.github.wigbam:jsonschema2pojo-nested-classes:1.0.0`. Add it to the classpath of the jsonschema2pojo generator (not your application) and select the custom rule factory; no upstream configuration flag is required.
+The intended Maven Central coordinates are `io.github.wigbam:jsonschema2pojo-nested-classes:1.0.0`. Add it to the classpath of the jsonschema2pojo generator (not your application) and select the custom rule factory; no upstream configuration flag is required.
 
-To build and install it locally instead:
+Until publication is verified, build and install it locally:
 
 ```sh
 git clone https://github.com/wigbam/jsonschema2pojo-nested-classes.git
@@ -154,6 +154,6 @@ See [standalone consumer verification](scripts/test-standalone.sh).
 mvn clean verify
 ```
 
-CI exercises 53 tests, generated Java compilation and runtime behavior, JDK 17/21/25, Linux/Windows/macOS, four actual consumer interfaces, and mandatory JaCoCo coverage of 90% lines and 80% branches. For release procedure see [release documentation](docs/release.md).
+CI exercises generated-source and rule-level tests, generated Java compilation and runtime behavior, JDK 17/21/25, Linux/Windows/macOS, four actual consumer interfaces, and mandatory JaCoCo coverage of 90% lines and 80% branches. For release procedure see [release documentation](docs/release.md).
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

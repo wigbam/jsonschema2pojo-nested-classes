@@ -42,14 +42,15 @@ class NestedRulesTest {
         var child = store.create(root, "#/properties/a~1b/properties/items/properties/detail", delimiters);
         var ancestors = factory.lexicalAncestors(child);
         assertEquals(2, ancestors.size());
-        assertEquals(List.of("items", "a/b"), ancestors.stream().map(factory::ancestorName).toList());
+        assertEquals(List.of("items", "a/b"), ancestors.stream().map(NestedClassesRuleFactory.LexicalAncestor::schema).map(factory::ancestorName).toList());
         assertTrue(factory.lexicalAncestors(root).isEmpty());
         assertTrue(factory.lexicalAncestors(null).isEmpty());
         assertTrue(factory.lexicalAncestors(new Schema(URI.create("#definitions/x"), node("{}"), root)).isEmpty());
         var rootType = model._class("example.Root");
         var lexical = rootType._class(JMod.PUBLIC | JMod.STATIC, "Items");
         root.setJavaType(rootType);
-        ancestors.get(0).setJavaType(lexical);
+        assertFalse(ancestors.get(0).isStructural());
+        ancestors.get(0).schema().setJavaType(lexical);
         assertSame(lexical, factory.objectContainer(rootType, child));
     }
 

@@ -22,6 +22,7 @@ for mode in cli api; do
     else
         javac -cp "$cp" -d "$out/classes" "$work/ApiGenerator.java"
         java -cp "$out/classes:$cp" example.consumer.ApiGenerator "$schema" "$out/generated"
+        grep -q "Custom consumer marker" "$out/generated/example/generated/Order.java"
     fi
     mapfile -t sources < <(find "$out/generated" -name '*.java' -type f | sort)
     javac -cp "$cp" -d "$out/classes" "${sources[@]}" "$probe"

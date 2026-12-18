@@ -765,12 +765,15 @@ class NestedGenerationTest {
      * constructors, builders...). Generating the same object schema both ways and
      * comparing the class bodies detects drift when the upstream baseline changes.
      */
-    @Test void nestedClassBodyMatchesUpstreamTopLevelClass() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void nestedClassBodyMatchesUpstreamTopLevelClass(boolean innerBuilder) throws Exception {
         var config = new DefaultGenerationConfig() {
             @Override public boolean isIncludeGeneratedAnnotation() { return false; }
             @Override public boolean isIncludeConstructors() { return true; }
             @Override public boolean isIncludeAllPropertiesConstructor() { return true; }
             @Override public boolean isGenerateBuilders() { return true; }
+            @Override public boolean isUseInnerClassBuilders() { return innerBuilder; }
             @Override public boolean isSerializable() { return true; }
             @Override public boolean isIncludeJsr303Annotations() { return true; }
             @Override public boolean isIncludeDynamicAccessors() { return true; }
@@ -782,6 +785,10 @@ class NestedGenerationTest {
           "active":{"type":"boolean"},"note":{"type":"string"},
           "tags":{"type":"array","uniqueItems":true,"items":{"type":"string"}}}}
           """;
+        assertClassBodyParity(config, address);
+    }
+
+    private void assertClassBodyParity(DefaultGenerationConfig config, String address) throws Exception {
         var upstreamModel = new JCodeModel();
         var upstream = new SchemaMapper(new org.jsonschema2pojo.rules.RuleFactory(config,
                 new Jackson2Annotator(config), new SchemaStore()), new SchemaGenerator());
@@ -829,5 +836,87 @@ class NestedGenerationTest {
             if (opened && depth == 0) break;
         }
         return body;
+    }
+
+    @Test void inheritedClassBodyMatchesUpstream() throws Exception {
+        var config = new DefaultGenerationConfig() {
+            @Override public boolean isIncludeGeneratedAnnotation() { return false; }
+            @Override public boolean isIncludeConstructors() { return true; }
+            @Override public boolean isGenerateBuilders() { return true; }
+        };
+        // A shared explicit Java type makes inheritance identical in both layouts.
+        Files.writeString(temp.resolve("Base.json"), """
+          {"type":"object","javaType":"example.Base","properties":{"id":{"type":"string"}}}
+          """);
+        assertClassBodyParity(config, """
+          {"type":"object","extends":{"$ref":"Base.json"},
+           "properties":{"city":{"type":"string"},"zip":{"type":"integer"}}}
+          """);
+    }
+
+    @Test void forwardReferenceThroughKeywordNamedOwners() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{
+            "first":{"$ref":"#/properties/items/properties/detail"},
+            "second":{"$ref":"#/properties/extends/properties/detail"},
+            "items":{"type":"object","properties":{"detail":{"type":"object","properties":{"a":{"type":"string"}}}}},
+            "extends":{"type":"object","properties":{"detail":{"type":"object","properties":{"b":{"type":"integer"}}}}}
+          }}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> first = root.getMethod("getFirst").getReturnType();
+            Class<?> second = root.getMethod("getSecond").getReturnType();
+            assertSame(root.getMethod("getItems").getReturnType(), first.getDeclaringClass());
+            assertSame(root.getMethod("getExtends").getReturnType(), second.getDeclaringClass());
+            assertEquals(String.class, first.getMethod("getA").getReturnType());
+            assertEquals(Integer.class, second.getMethod("getB").getReturnType());
+            assertNotEquals(first, second);
+        }
+    }
+
+    @Test void foreignRootArrayOwnsReferencedItemDescendants() throws Exception {
+        Files.writeString(temp.resolve("Things.json"), """
+          {"type":"array","items":{"type":"object","properties":{
+            "detail":{"type":"object","properties":{"value":{"type":"string"}}}}}}
+          """);
+        var model = new JCodeModel();
+        var mapper = mapper();
+        generate(mapper, model, "Caller", """
+          {"type":"object","properties":{"foreign":{"$ref":"Things.json#/items/properties/detail"}}}
+          """);
+        mapper.generate(model, "Things", "example", temp.resolve("Things.json").toUri().toURL());
+        try (var loader = compile(model)) {
+            Class<?> thing = loader.loadClass("example.Thing");
+            Class<?> detail = nested(thing, "Detail");
+            assertEquals(detail, loader.loadClass("example.Caller").getMethod("getForeign").getReturnType());
+            assertEquals(detail, thing.getMethod("getDetail").getReturnType());
+        }
+    }
+
+    @Test void enumFirstAndCaseOnlyEnumCollisionsRemainDistinct() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{
+            "theURL":{"type":"string","enum":["a"]},
+            "theUrl":{"type":"object","properties":{"value":{"type":"integer"}}},
+            "myID":{"type":"string","enum":["one"]},
+            "myId":{"type":"string","enum":["two"]}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> first = root.getMethod("getTheURL").getReturnType();
+            Class<?> second = root.getMethod("getTheUrl").getReturnType();
+            Class<?> third = root.getMethod("getMyID").getReturnType();
+            Class<?> fourth = root.getMethod("getMyId").getReturnType();
+            assertTrue(first.isEnum());
+            assertEquals(Integer.class, second.getMethod("getValue").getReturnType());
+            assertTrue(third.isEnum());
+            assertTrue(fourth.isEnum());
+            assertNotEquals(third, fourth);
+            assertNotEquals(third.getSimpleName().toLowerCase(java.util.Locale.ROOT),
+                    fourth.getSimpleName().toLowerCase(java.util.Locale.ROOT));
+        }
     }
 }

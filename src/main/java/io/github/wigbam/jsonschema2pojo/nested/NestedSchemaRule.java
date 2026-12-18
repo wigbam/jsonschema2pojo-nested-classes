@@ -85,7 +85,11 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
             // Establish the foreign document's owning class before generating its fragments.
             Schema targetRoot = schema.getGrandParent();
             if (targetRoot != schema && targetRoot != sourceRoot && !targetRoot.isGenerated()
-                    && targetRoot.getId() != null && isObjectRoot(targetRoot.getContent())) {
+                    && targetRoot.getId() != null
+                    && (isObjectRoot(targetRoot.getContent())
+                        || (isArrayRoot(targetRoot.getContent()) && schema.getId().getFragment() != null
+                            && (schema.getId().getFragment().equals("/items")
+                                || schema.getId().getFragment().startsWith("/items/"))))) {
                 apply(Jsonschema2Pojo.getNodeName(targetRoot.getId().toString(), ruleFactory.getGenerationConfig()),
                         targetRoot.getContent(), null, generatableType.getPackage(), targetRoot);
                 if (schema.isGenerated()) {
@@ -95,12 +99,12 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
 
             // Generate a missing lexical object ancestor before a forward reference
             // to its property. Avoid eagerly generating inheritance branches.
-            java.util.List<Schema> ancestors = ruleFactory.lexicalAncestors(schema);
+            var ancestors = ruleFactory.lexicalAncestors(schema);
             for (int i = ancestors.size() - 1; i >= 0; i--) {
-                Schema ancestor = ancestors.get(i);
-                String fragment = ancestor.getId().getFragment();
+                var entry = ancestors.get(i);
+                Schema ancestor = entry.schema();
                 if (!ancestor.isGenerated() && (isObjectRoot(ancestor.getContent()) || isArrayRoot(ancestor.getContent()))
-                        && !fragment.endsWith("/extends") && !fragment.endsWith("/items")) {
+                        && !entry.isStructural()) {
                     apply(ruleFactory.ancestorName(ancestor), ancestor.getContent(), null,
                             generatableType.getPackage(), ancestor);
                     if (schema.isGenerated()) return schema.getJavaType();

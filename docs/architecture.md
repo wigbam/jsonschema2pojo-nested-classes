@@ -1,6 +1,6 @@
 # Architecture
 
-Override SchemaRule and TypeRule; delegate scalar types, top-level objects and explicit Java types to upstream. Adapt ObjectRule only for nested objects and ArrayRule to preserve lexical context. No upstream binary changes. A foreign object document is generated before a referenced fragment when an owner has not yet been established. Root arrays and definitions-only documents use package scope; no synthetic root is created. Cached generated types are reused. The original PR fixtures are preserved in src/test/resources/pr1380. Remaining edge cases include complex inheritance, enum collisions, deeply nested forward references, source types and consumer integration. Derived from upstream 1.3.3 and PR #1380.
+Override SchemaRule and TypeRule; delegate scalar types, top-level objects and explicit Java types to upstream. Adapt ObjectRule only for nested objects and ArrayRule to preserve lexical context. No upstream binary changes. A foreign object document is generated before a referenced fragment when an owner has not yet been established. Root arrays and definitions-only documents use package scope; no synthetic root is created. Cached generated types are reused. The original PR fixtures are preserved in src/test/resources/pr1380. Known limitations are documented below. Derived from upstream 1.3.3 and PR #1380.
 
 ## Lexical ownership
 
@@ -8,7 +8,7 @@ For standard JSON pointers, recover object ownership from the nearest generated 
 
 ## Naming
 
-Nested class and enum names must differ, ignoring case, from the enclosing classes and from every sibling member type, because codemodel and the file system treat `Outer$Name.class` names case-insensitively. A clash is resolved with the upstream suffixes (`__1` for classes, `_` for enums). An unexpected clash fails generation instead of reusing a class generated from a different schema. Forward references through array items and inheritance need further dedicated tests.
+Nested class and enum names must differ, ignoring case, from the enclosing classes and from every sibling member type, because codemodel and the file system treat `Outer$Name.class` names case-insensitively. A clash is resolved with the upstream suffixes (`__1` for classes, `_` for enums). An unexpected clash fails generation instead of reusing a class generated from a different schema.
 
 ## Test scope
 
@@ -24,4 +24,4 @@ The installed thin JAR has passed Maven, Gradle 8.14.3, CLI and Java API generat
 
 ## Upstream parity
 
-`NestedObjectRule` copies the body of upstream `ObjectRule`. A parity test generates the same object schema as an upstream top-level class and as a nested class and requires identical class bodies, so changing the upstream baseline reveals drift. These are targeted integration tests, not exhaustive backward-compatibility guarantees. See consumer-tests/README.md.
+`NestedObjectRule` copies the body of upstream `ObjectRule`. Parity tests generate the same object schema as an upstream top-level class and as a nested class and require equivalent class bodies after normalizing nesting-specific qualifications and serialVersionUID, so changing the upstream baseline reveals drift. These are targeted integration tests, not exhaustive backward-compatibility guarantees. See consumer-tests/README.md.
