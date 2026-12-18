@@ -919,4 +919,135 @@ class NestedGenerationTest {
                     fourth.getSimpleName().toLowerCase(java.util.Locale.ROOT));
         }
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void distinctNestingPathsHaveDistinctBinaryNames(boolean nestedFirst) throws Exception {
+        String flat = "\"address$Detail\":{\"type\":\"object\",\"properties\":{\"flat\":{\"type\":\"string\"}}}";
+        String deep = "\"address\":{\"type\":\"object\",\"properties\":{\"detail\":{\"type\":\"object\",\"properties\":{\"deep\":{\"type\":\"integer\"}}}}}";
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", "{\"type\":\"object\",\"properties\":{"
+                + (nestedFirst ? deep + "," + flat : flat + "," + deep) + "}}");
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> flatType = root.getMethod("getAddress$Detail").getReturnType();
+            Class<?> owner = root.getMethod("getAddress").getReturnType();
+            Class<?> deepType = owner.getMethod("getDetail").getReturnType();
+            assertSame(root, flatType.getDeclaringClass());
+            assertSame(owner, deepType.getDeclaringClass());
+            assertFalse(flatType.getName().equalsIgnoreCase(deepType.getName()));
+            assertEquals(String.class, flatType.getMethod("getFlat").getReturnType());
+            assertEquals(Integer.class, deepType.getMethod("getDeep").getReturnType());
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void rootAndNestedClassCannotShareBinaryName(boolean nestedFirst) throws Exception {
+        var model = new JCodeModel();
+        var mapper = mapper();
+        String root = """
+          {"type":"object","properties":{"address":{"type":"object","properties":{"city":{"type":"string"}}}}}
+          """;
+        String flat = """
+          {"type":"object","properties":{"other":{"type":"integer"}}}
+          """;
+        if (nestedFirst) {
+            generate(mapper, model, "Root", root);
+            generate(mapper, model, "Root$Address", flat);
+        } else {
+            generate(mapper, model, "Root$Address", flat);
+            generate(mapper, model, "Root", root);
+        }
+        try (var loader = compile(model)) {
+            Class<?> nested = loader.loadClass("example.Root").getMethod("getAddress").getReturnType();
+            assertEquals(String.class, nested.getMethod("getCity").getReturnType());
+            Class<?> top = loader.loadClass("example.Root$Address" + (nestedFirst ? "__1" : ""));
+            assertNull(top.getDeclaringClass());
+            assertEquals(Integer.class, top.getMethod("getOther").getReturnType());
+            assertFalse(nested.getName().equalsIgnoreCase(top.getName()));
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void nestedEnumAndDollarNamedClassCannotShareBinaryName(boolean nestedFirst) throws Exception {
+        String flat = "\"address$Detail\":{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}";
+        String deep = "\"address\":{\"type\":\"object\",\"properties\":{\"detail\":{\"type\":\"string\",\"enum\":[\"one\",\"two\"]}}}";
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", "{\"type\":\"object\",\"properties\":{"
+                + (nestedFirst ? deep + "," + flat : flat + "," + deep) + "}}");
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> flatType = root.getMethod("getAddress$Detail").getReturnType();
+            Class<?> enumType = root.getMethod("getAddress").getReturnType().getMethod("getDetail").getReturnType();
+            assertTrue(enumType.isEnum());
+            assertFalse(flatType.getName().equalsIgnoreCase(enumType.getName()));
+        }
+    }
+
+    @Test void explicitBinaryConflictIsRejectedRatherThanRenamed() throws Exception {
+        var model = new JCodeModel();
+        var mapper = mapper();
+        generate(mapper, model, "Root", """
+          {"type":"object","properties":{"address":{"type":"object"}}}
+          """);
+        var ex = assertThrows(IllegalStateException.class, () -> generate(mapper, model, "Explicit", """
+          {"type":"object","javaType":"example.Root$Address"}
+          """));
+        assertTrue(ex.getMessage().contains("Conflicting generated binary class name"));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void builderBinaryNamesAreReserved(boolean nestedFirst) throws Exception {
+        var config = new DefaultGenerationConfig() {
+            @Override public boolean isIncludeGeneratedAnnotation() { return false; }
+            @Override public boolean isGenerateBuilders() { return true; }
+            @Override public boolean isUseInnerClassBuilders() { return true; }
+        };
+        String flat = "\"address$AddressBuilder\":{\"type\":\"object\"}";
+        String deep = "\"address\":{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}";
+        var model = new JCodeModel();
+        generate(mapper(config), model, "Root", "{\"type\":\"object\",\"properties\":{"
+                + (nestedFirst ? deep + "," + flat : flat + "," + deep) + "}}");
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> flatType = root.getMethod("getAddress$AddressBuilder").getReturnType();
+            Class<?> address = root.getMethod("getAddress").getReturnType();
+            Object builder = address.getMethod("builder").invoke(null);
+            assertFalse(builder.getClass().getName().equalsIgnoreCase(flatType.getName()));
+            assertEquals(address, builder.getClass().getMethod("build").invoke(builder).getClass());
+        }
+    }
+
+    @Test void typeShapesAndObjectArrayMembers() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{
+            "implicit":{"properties":{"value":{"type":"integer"}}},
+            "empty":{"type":[]},
+            "union":{"type":["string","integer"]},
+            "nonStringType":{"type":true},
+            "detail":{"type":"object","properties":{
+              "objects":{"type":"array","existingJavaType":"java.lang.String[]"},
+              "excludedFalse":{"type":"string","excludedFromEqualsAndHashCode":false},
+              "formatted":{"type":"array","format":"unknown","items":{"type":"string"}}
+            }}
+          }}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            assertEquals(Integer.class, root.getMethod("getImplicit").getReturnType().getMethod("getValue").getReturnType());
+            Class<?> detail = root.getMethod("getDetail").getReturnType();
+            assertEquals(String[].class, detail.getMethod("getObjects").getReturnType());
+            Object a = detail.getConstructor().newInstance();
+            Object b = detail.getConstructor().newInstance();
+            detail.getMethod("setObjects", String[].class).invoke(a, (Object) new String[]{"one"});
+            detail.getMethod("setObjects", String[].class).invoke(b, (Object) new String[]{"one"});
+            assertEquals(a, b);
+            assertEquals(a.hashCode(), b.hashCode());
+            assertTrue(a.toString().contains("one"));
+        }
+    }
 }

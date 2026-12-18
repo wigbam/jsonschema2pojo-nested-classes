@@ -24,7 +24,6 @@ import static org.jsonschema2pojo.util.TypeUtil.*;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 
@@ -186,7 +185,7 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
     private JDefinedClass createClass(String nodeName, JsonNode node, JClassContainer container) {
 
         String name = ruleFactory.getNameHelper().getClassName(nodeName, node, container.getPackage());
-        while (nameTaken(container, name)) {
+        while (BinaryNames.objectTaken(container, name, ruleFactory.getGenerationConfig(), ruleFactory.getNameHelper())) {
             name = MakeUniqueClassName.makeUnique(name);
         }
         try {
@@ -199,29 +198,8 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
             // nameTaken() already reserved this name, so reaching here is a bug.
             // Never reuse the existing class: it was generated from a different schema.
             throw new IllegalStateException("Nested class name " + name + " collides with "
-                    + e.getExistingClass().fullName() + " in " + describe(container), e);
+                    + e.getExistingClass().fullName() + " in " + container, e);
         }
-    }
-
-    private static String describe(JClassContainer container) {
-        return container instanceof JDefinedClass ? ((JDefinedClass) container).fullName() : container.toString();
-    }
-
-    /**
-     * Nested class files share their owner's directory ({@code Outer$Name.class}),
-     * so names are compared case-insensitively, as codemodel itself does, to stay
-     * safe on case-insensitive file systems.
-     */
-    static boolean nameTaken(JClassContainer container, String name) {
-        for (JClass current = container instanceof JDefinedClass ? (JDefinedClass) container : null;
-             current != null; current = current.outer()) {
-            if (current.name().equalsIgnoreCase(name)) return true;
-        }
-        Iterator<JDefinedClass> classes = container.classes();
-        while (classes.hasNext()) {
-            if (classes.next().name().equalsIgnoreCase(name)) return true;
-        }
-        return false;
     }
 
     private void addToString(JDefinedClass jclass) {

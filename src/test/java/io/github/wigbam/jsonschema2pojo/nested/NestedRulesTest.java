@@ -111,4 +111,45 @@ class NestedRulesTest {
         assertNotEquals("Inner", rule.getEnumName("Inner", content, inner));
         assertEquals("Other", rule.getEnumName("Other", content, inner));
     }
+
+    @Test void binaryNamesCompareAcrossDifferentPathsAndCase() throws Exception {
+        var outer = model._class("example.Root");
+        var branch = outer._class(JMod.PUBLIC | JMod.STATIC, "Address");
+        branch._class(JMod.PUBLIC | JMod.STATIC, "Detail");
+        assertTrue(BinaryNames.taken(outer, "address$detail"));
+        assertTrue(BinaryNames.taken(model._package("example"), "ROOT$ADDRESS$DETAIL"));
+        assertFalse(BinaryNames.taken(model._package("unrelated"), "Root$Address$Detail"));
+        assertFalse(BinaryNames.taken(outer, "Address$Other"));
+        assertTrue(BinaryNames.taken(branch, "Root"));
+        model._class("example.Root$Address$NewType");
+        assertTrue(BinaryNames.taken(branch, "newtype"));
+    }
+
+    @Test void builderBaseNameIsReserved() throws Exception {
+        var config = new org.jsonschema2pojo.DefaultGenerationConfig() {
+            @Override public boolean isGenerateBuilders() { return true; }
+            @Override public boolean isUseInnerClassBuilders() { return true; }
+        };
+        var pack = model._package("example");
+        model._class("example.Order$OrderBuilderBase");
+        assertTrue(BinaryNames.objectTaken(pack, "Order", config, new org.jsonschema2pojo.util.NameHelper(config)));
+        assertFalse(BinaryNames.objectTaken(pack, "Other", config, new org.jsonschema2pojo.util.NameHelper(config)));
+    }
+
+    @Test void lexicalAncestorParserDistinguishesStructuralSteps() throws Exception {
+        var content = node("""
+          {"properties":{"arr":{"items":{"extends":{"properties":{"detail":{}}}}}}}
+          """);
+        var root = new Schema(null, content, null);
+        var child = factory.getSchemaStore().create(root, "#/properties/arr/items/extends/properties/detail",
+                factory.getGenerationConfig().getRefFragmentPathDelimiters());
+        var ancestors = factory.lexicalAncestors(child);
+        assertEquals(List.of("extends", "items", "properties"),
+                ancestors.stream().map(NestedClassesRuleFactory.LexicalAncestor::keyword).toList());
+        assertTrue(ancestors.get(0).isStructural());
+        assertTrue(ancestors.get(1).isStructural());
+        assertFalse(ancestors.get(2).isStructural());
+        assertTrue(factory.lexicalAncestors(new Schema(URI.create("#/properties"), node("{}"), root)).isEmpty());
+        assertTrue(factory.lexicalAncestors(new Schema(URI.create("#/unknown"), node("{}"), root)).isEmpty());
+    }
 }

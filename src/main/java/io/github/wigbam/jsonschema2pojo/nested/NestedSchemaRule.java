@@ -31,6 +31,7 @@ import org.jsonschema2pojo.Schema;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.sun.codemodel.JClassContainer;
 import com.sun.codemodel.JType;
+import com.sun.codemodel.JDefinedClass;
 
 /**
  * Applies a JSON schema.
@@ -122,6 +123,9 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
                     ruleFactory.objectContainer(generatableType, schema), schema);
         } else {
             javaType = ruleFactory.getTypeRule().apply(nodeName, schemaNode, parent, generatableType, schema);
+        }
+        if (schemaNode.has("javaType") && javaType instanceof JDefinedClass defined) {
+            BinaryNames.validate(defined);
         }
         schema.setJavaTypeIfEmpty(javaType);
 

@@ -22,6 +22,10 @@ import com.sun.codemodel.JClass;
 import com.sun.codemodel.JClassContainer;
 import com.sun.codemodel.JDefinedClass;
 import com.sun.codemodel.JType;
+import com.sun.codemodel.JPackage;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.jsonschema2pojo.util.NameHelper;
+import org.jsonschema2pojo.util.MakeUniqueClassName;
 import org.jsonschema2pojo.Annotator;
 import org.jsonschema2pojo.GenerationConfig;
 import org.jsonschema2pojo.Schema;
@@ -46,6 +50,21 @@ import org.jsonschema2pojo.rules.RuleFactory;
  * schemas those rules handle.
  */
 public class NestedClassesRuleFactory extends RuleFactory {
+
+    // Upstream ObjectRule still creates root classes. Extend its normal name
+    // helper so a later root cannot reuse an already-generated nested binary name.
+    @Override public NameHelper getNameHelper() {
+        GenerationConfig config = getGenerationConfig();
+        return new NameHelper(config) {
+            @Override public String getUniqueClassName(String nodeName, JsonNode node, JPackage pkg) {
+                String name = super.getUniqueClassName(nodeName, node, pkg);
+                while (BinaryNames.objectTaken(pkg, name, config, this)) {
+                    name = MakeUniqueClassName.makeUnique(name);
+                }
+                return name;
+            }
+        };
+    }
 
     /**
      * Creates a factory with upstream defaults: {@link org.jsonschema2pojo.DefaultGenerationConfig},

@@ -145,7 +145,7 @@ See [standalone consumer verification](scripts/test-standalone.sh).
 - Object document roots remain top-level; ordinary inline object schemas nest in their lexical owner.
 - Shared definitions belong to the document class rather than the first referencing property.
 - Explicit `javaType` and `existingJavaType` keep their upstream meaning.
-- Nested class and enum names are unique within their enclosing class, ignoring case (`Outer$Name.class` files share a directory), so `theURL` and `theUrl` become `TheURL` and `TheUrl__1`.
+- Generated class and enum binary names are unique within their package, ignoring case (`Outer$Name.class` files share a directory), so `theURL` and `theUrl` become `TheURL` and `TheUrl__1`. Literal dollar signs in identifiers cannot collide with actual nesting paths. Explicit `javaType` binary-name conflicts fail rather than being renamed.
 - `NestedClassesRuleFactory` can be subclassed to combine nesting with other customisations. Overriding `getSchemaRule()`, `getTypeRule()` or `getEnumRule()` without delegating to it disables nesting for those schemas.
 - Root arrays and definitions-only documents do not receive artificial wrapper classes.
 - An external fragment may cause generation of its containing object document.
@@ -157,6 +157,6 @@ See [standalone consumer verification](scripts/test-standalone.sh).
 mvn clean verify
 ```
 
-CI exercises 58 generated-source and rule-level tests, generated Java compilation and runtime behavior, JDK 17/21/25, Linux/Windows/macOS, four actual consumer interfaces, and mandatory JaCoCo coverage of 90% lines and 80% branches. For release procedure see [release documentation](docs/release.md).
+CI exercises generated-source and rule-level tests, generated Java compilation and runtime behavior, JDK 17/21/25, Linux/Windows/macOS, four actual consumer interfaces, and mandatory JaCoCo coverage of 90% lines and 80% branches. For release procedure see [release documentation](docs/release.md).
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

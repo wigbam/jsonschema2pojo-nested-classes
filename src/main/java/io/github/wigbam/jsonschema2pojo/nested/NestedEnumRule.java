@@ -34,7 +34,7 @@ final class NestedEnumRule extends EnumRule {
     protected String getEnumName(String nodeName, JsonNode node, JClassContainer container) {
         String name = super.getEnumName(nodeName, node, container);
         // Same rule as nested classes: compare case-insensitively (Outer$Name.class files).
-        while (NestedObjectRule.nameTaken(container, name)) {
+        while (BinaryNames.taken(container, name)) {
             String next = name + "_";
             ruleFactory.getLogger().warn("Enum name " + name + " already used; trying to replace it with " + next);
             name = next;

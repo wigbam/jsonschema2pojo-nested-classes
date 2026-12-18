@@ -8,7 +8,7 @@ For standard JSON pointers, recover object ownership from the nearest generated 
 
 ## Naming
 
-Nested class and enum names must differ, ignoring case, from the enclosing classes and from every sibling member type, because codemodel and the file system treat `Outer$Name.class` names case-insensitively. A clash is resolved with the upstream suffixes (`__1` for classes, `_` for enums). An unexpected clash fails generation instead of reusing a class generated from a different schema.
+Nested class and enum names must differ, ignoring case, from the enclosing classes and from every sibling member type, because codemodel and the file system treat `Outer$Name.class` names case-insensitively. A clash is resolved with the upstream suffixes (`__1` for classes, `_` for enums). The package-wide binary-name check also distinguishes literal dollar signs from nesting separators, covers root and nested types, and reserves names of default inner builders. Explicit Java type names are not renamed: conflicting binary names fail generation. An unexpected clash fails generation instead of reusing a class generated from a different schema.
 
 ## Test scope
 
