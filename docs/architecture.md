@@ -16,7 +16,7 @@ Focused rule-level tests complement generated-source compilation and runtime tes
 
 ## Coverage policy
 
-Maven verify enforces aggregate JaCoCo coverage of at least 90% lines and 80% branches. The measured baseline after 58 tests is 94.33% lines and 81.09% branches on Linux Java 17. The longer-term branch target of 85% remains open. Android Parcelable output, malformed reference cycles and specialized configuration combinations remain outside the verified scope.
+Maven verify enforces aggregate JaCoCo coverage of at least 90% lines and 80% branches. The measured baseline after 76 tests is 98.56% lines and 90.70% branches. The 90% aspirational branch target is met; the mandatory thresholds remain unchanged. Parcelable generation is tested at source and CodeModel level; Android compilation/runtime, malformed reference cycles and specialized configuration combinations remain outside the verified scope.
 
 ## Verified consumer interfaces
 

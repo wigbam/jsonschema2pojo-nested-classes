@@ -157,6 +157,6 @@ See [standalone consumer verification](scripts/test-standalone.sh).
 mvn clean verify
 ```
 
-CI exercises generated-source and rule-level tests, generated Java compilation and runtime behavior, JDK 17/21/25, Linux/Windows/macOS, four actual consumer interfaces, and mandatory JaCoCo coverage of 90% lines and 80% branches. For release procedure see [release documentation](docs/release.md).
+CI exercises 76 generated-source and rule-level tests, generated Java compilation and runtime behavior, JDK 17/21/25, Linux/Windows/macOS, four actual consumer interfaces, and mandatory JaCoCo coverage of 90% lines and 80% branches. For release procedure see [release documentation](docs/release.md).
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
