@@ -1,0 +1,3 @@
+# P1 proof of concept
+
+Override SchemaRule and TypeRule. Reuse upstream ObjectRule for top-level objects and explicit Java types; adapt object generation for nested objects. Adapt ArrayRule to preserve lexical context. No upstream binary changes. Root type determines schema ownership; foreign fragments without an established owner fall back to package scope, pending a deliberate resolution policy. Root arrays have no enclosing class. Enum placement in arrays, builders, inheritance, recursive external refs, JSON/YAML input and Maven/Gradle loading need further testing. Derived from upstream 1.3.3 and PR #1380.
