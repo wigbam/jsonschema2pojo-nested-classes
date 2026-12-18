@@ -48,7 +48,7 @@ jobs:
           version="$(python scripts/project-version.py)"
           test "$RELEASE_TAG" = "v$version"
           echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
