@@ -534,4 +534,108 @@ class NestedGenerationTest {
             assertEquals(String.class, additionalProperties.getMethod("getValue").getReturnType());
         }
     }
+
+    @Test void gsonRoundTripUsesNestedTypes() throws Exception {
+        var config = new DefaultGenerationConfig() {
+            @Override public boolean isIncludeGeneratedAnnotation() { return false; }
+            @Override public org.jsonschema2pojo.AnnotationStyle getAnnotationStyle() {
+                return org.jsonschema2pojo.AnnotationStyle.GSON;
+            }
+        };
+        var mapper = new SchemaMapper(new NestedClassesRuleFactory(config,
+                new org.jsonschema2pojo.GsonAnnotator(config), new SchemaStore()), new SchemaGenerator());
+        var model = new JCodeModel();
+        generate(mapper, model, "Root", """
+          {"type":"object","additionalProperties":false,"properties":{"detail":{"type":"object",
+          "additionalProperties":false,"properties":{"value":{"type":"string"}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> detail = nested(root, "Detail");
+            var gson = new com.google.gson.Gson();
+            Object value = gson.fromJson("{\"detail\":{\"value\":\"hello\"}}", root);
+            Object nestedValue = root.getMethod("getDetail").invoke(value);
+            assertEquals(detail, nestedValue.getClass());
+            assertEquals("hello", detail.getMethod("getValue").invoke(nestedValue));
+            assertEquals(com.google.gson.JsonParser.parseString("{\"detail\":{\"value\":\"hello\"}}"),
+                    com.google.gson.JsonParser.parseString(gson.toJson(value)));
+        }
+    }
+
+    @Test void mutuallyRecursiveExternalObjects() throws Exception {
+        Files.writeString(temp.resolve("Beta.json"), """
+          {"type":"object","properties":{"alpha":{"$ref":"Alpha.json"},
+          "detail":{"type":"object","properties":{"code":{"type":"string"}}}}}
+          """);
+        var model = new JCodeModel();
+        generate(mapper(), model, "Alpha", """
+          {"type":"object","properties":{"beta":{"$ref":"Beta.json"},
+          "detail":{"type":"object","properties":{"count":{"type":"integer"}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> alpha = loader.loadClass("example.Alpha");
+            Class<?> beta = loader.loadClass("example.Beta");
+            assertEquals(beta, alpha.getMethod("getBeta").getReturnType());
+            assertEquals(alpha, beta.getMethod("getAlpha").getReturnType());
+            assertNotEquals(nested(alpha, "Detail"), nested(beta, "Detail"));
+        }
+    }
+
+    @Test void mutuallyRecursiveDefinitions() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","definitions":{
+            "first":{"type":"object","properties":{"next":{"$ref":"#/definitions/second"}}},
+            "second":{"type":"object","properties":{"previous":{"$ref":"#/definitions/first"}}}},
+          "properties":{"start":{"$ref":"#/definitions/first"}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> first = nested(root, "First");
+            Class<?> second = nested(root, "Second");
+            assertEquals(second, first.getMethod("getNext").getReturnType());
+            assertEquals(first, second.getMethod("getPrevious").getReturnType());
+        }
+    }
+
+    @Test void forwardReferenceThroughArrayItems() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{
+            "alias":{"$ref":"#/properties/entries/items/properties/detail"},
+            "entries":{"type":"array","items":{"type":"object","properties":{
+              "detail":{"type":"object","properties":{"value":{"type":"string"}}}}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> entry = nested(root, "Entry");
+            Class<?> detail = nested(entry, "Detail");
+            assertEquals(detail, root.getMethod("getAlias").getReturnType());
+        }
+    }
+
+    @Test void parallelIndependentFactoriesProduceIdenticalOutput() throws Exception {
+        Path input = temp.resolve("Root.json");
+        Files.writeString(input, """
+          {"type":"object","properties":{"detail":{"type":"object","properties":{"value":{"type":"string"}}}}}
+          """);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        try {
+            var tasks = new ArrayList<java.util.concurrent.Callable<String>>();
+            for (int i = 0; i < 8; i++) {
+                Path output = Files.createDirectories(temp.resolve("parallel-" + i));
+                tasks.add(() -> {
+                    var model = new JCodeModel();
+                    mapper().generate(model, "Root", "example", input.toUri().toURL());
+                    model.build(output.toFile());
+                    return Files.readString(output.resolve("example/Root.java"));
+                });
+            }
+            var results = pool.invokeAll(tasks, 30, java.util.concurrent.TimeUnit.SECONDS);
+            String expected = results.get(0).get();
+            for (var result : results) assertEquals(expected, result.get());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }

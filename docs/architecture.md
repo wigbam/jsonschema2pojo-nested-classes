@@ -5,3 +5,7 @@ Override SchemaRule and TypeRule; delegate scalar types, top-level objects and e
 ## Lexical ownership
 
 For standard JSON pointers, recover object ownership from the nearest generated lexical ancestor rather than the referring class. Missing object ancestors can be generated when resolving forward references. Definitions belong to their document class; explicit Java types and object elements of root arrays own their own children. Non-pointer legacy references retain a compatibility fallback. Enum generation delegates to upstream with enclosing-name collision protection and ownership selection. Forward references through array items and inheritance need further dedicated tests.
+
+## Test scope
+
+Focused rule-level tests complement generated-source compilation and runtime tests. Independent factory instances, each with its own SchemaStore and code model, may run concurrently; sharing a single mutable generation session across threads is not promised. Forward references through an array property should establish the array item using normal singularization before resolving a descendant. CI reports aggregate line, branch and instruction coverage.

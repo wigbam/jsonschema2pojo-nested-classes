@@ -100,7 +100,7 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
             for (int i = ancestors.size() - 1; i >= 0; i--) {
                 Schema ancestor = ancestors.get(i);
                 String fragment = ancestor.getId().getFragment();
-                if (!ancestor.isGenerated() && isObjectRoot(ancestor.getContent())
+                if (!ancestor.isGenerated() && (isObjectRoot(ancestor.getContent()) || isArrayRoot(ancestor.getContent()))
                         && !fragment.endsWith("/extends") && !fragment.endsWith("/items")) {
                     apply(ruleFactory.ancestorName(ancestor), ancestor.getContent(), null,
                             generatableType.getPackage(), ancestor);
@@ -123,6 +123,14 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
         schema.setJavaTypeIfEmpty(javaType);
 
         return javaType;
+    }
+
+    private boolean isArrayRoot(JsonNode node) {
+        return !node.has("$ref") && !node.has("existingJavaType")
+                && ("array".equals(node.path("type").asText())
+                    || (node.path("type").isArray() && node.path("type").size() == 2
+                        && node.path("type").toString().contains("\"array\"")
+                        && node.path("type").toString().contains("\"null\"")));
     }
 
     private boolean isObjectRoot(JsonNode node) {

@@ -25,6 +25,8 @@ jobs:
           java-version: ${{ matrix.java }}
           cache: maven
       - run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: Report coverage
+        run: python scripts/report-coverage.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
