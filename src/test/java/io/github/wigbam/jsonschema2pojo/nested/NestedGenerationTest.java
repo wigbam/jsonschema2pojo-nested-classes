@@ -1021,7 +1021,7 @@ class NestedGenerationTest {
         }
     }
 
-    @Test void typeShapesAndObjectArrayMembers() throws Exception {
+    @Test void typeShapesAndExplicitArrayType() throws Exception {
         var model = new JCodeModel();
         generate(mapper(), model, "Root", """
           {"type":"object","properties":{
@@ -1030,7 +1030,7 @@ class NestedGenerationTest {
             "union":{"type":["string","integer"]},
             "nonStringType":{"type":true},
             "detail":{"type":"object","properties":{
-              "objects":{"type":"array","existingJavaType":"java.lang.String[]"},
+              "objects":{"type":"array","existingJavaType":"java.util.ArrayList"},
               "excludedFalse":{"type":"string","excludedFromEqualsAndHashCode":false},
               "formatted":{"type":"array","format":"unknown","items":{"type":"string"}}
             }}
@@ -1040,14 +1040,71 @@ class NestedGenerationTest {
             Class<?> root = loader.loadClass("example.Root");
             assertEquals(Integer.class, root.getMethod("getImplicit").getReturnType().getMethod("getValue").getReturnType());
             Class<?> detail = root.getMethod("getDetail").getReturnType();
-            assertEquals(String[].class, detail.getMethod("getObjects").getReturnType());
+            assertEquals(java.util.ArrayList.class, detail.getMethod("getObjects").getReturnType());
             Object a = detail.getConstructor().newInstance();
             Object b = detail.getConstructor().newInstance();
-            detail.getMethod("setObjects", String[].class).invoke(a, (Object) new String[]{"one"});
-            detail.getMethod("setObjects", String[].class).invoke(b, (Object) new String[]{"one"});
+            detail.getMethod("setObjects", java.util.ArrayList.class).invoke(a, new java.util.ArrayList<>(List.of("one")));
+            detail.getMethod("setObjects", java.util.ArrayList.class).invoke(b, new java.util.ArrayList<>(List.of("one")));
             assertEquals(a, b);
             assertEquals(a.hashCode(), b.hashCode());
             assertTrue(a.toString().contains("one"));
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void nestedParcelableSourceIncludesCreatorAndConstructors(boolean constructors) throws Exception {
+        var config = new DefaultGenerationConfig() {
+            @Override public boolean isIncludeGeneratedAnnotation() { return false; }
+            @Override public boolean isParcelable() { return true; }
+            @Override public boolean isIncludeConstructors() { return constructors; }
+        };
+        var model = new JCodeModel();
+        generate(mapper(config), model, "Root", """
+          {"type":"object","properties":{"detail":{"type":"object","properties":{"value":{"type":"string"}}}}}
+          """);
+        var src = Files.createDirectories(temp.resolve("parcelable"));
+        model.build(src.toFile(), (java.io.PrintStream) null);
+        String code = Files.readString(src.resolve("example/Root.java"));
+        assertTrue(code.contains("public static class Detail"));
+        assertTrue(code.contains("Detail()"));
+        assertTrue(code.contains("Detail(Parcel in)"));
+        assertTrue(code.contains("Creator<Root.Detail>") || code.contains("Creator<Detail>"));
+        assertTrue(code.contains("writeToParcel"));
+        // Android runtime is deliberately not required for this source-level test.
+    }
+
+    @Test void customStaticFieldIsExcludedFromGeneratedObjectMethods() throws Exception {
+        var config = new DefaultGenerationConfig() {
+            @Override public boolean isIncludeGeneratedAnnotation() { return false; }
+        };
+        var factory = new NestedClassesRuleFactory(config, new Jackson2Annotator(config), new SchemaStore()) {
+            @Override public org.jsonschema2pojo.rules.Rule<com.sun.codemodel.JDefinedClass, com.sun.codemodel.JDefinedClass> getPropertiesRule() {
+                var delegate = super.getPropertiesRule();
+                return (name, node, parent, target, schema) -> {
+                    var generated = delegate.apply(name, node, parent, target, schema);
+                    if (target.outer() != null) {
+                        generated.field(com.sun.codemodel.JMod.PUBLIC | com.sun.codemodel.JMod.STATIC,
+                                String.class, "staticMarker", com.sun.codemodel.JExpr.lit("marker"));
+                    }
+                    return generated;
+                };
+            }
+        };
+        var model = new JCodeModel();
+        generate(new SchemaMapper(factory, new SchemaGenerator()), model, "Root", """
+          {"type":"object","properties":{"detail":{"type":"object","properties":{"value":{"type":"string"}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> type = nested(loader.loadClass("example.Root"), "Detail");
+            Object a = type.getConstructor().newInstance();
+            Object b = type.getConstructor().newInstance();
+            assertEquals(a, b);
+            int hash = a.hashCode();
+            type.getField("staticMarker").set(null, "changed");
+            assertEquals(hash, a.hashCode());
+            assertEquals(a, b);
+            assertFalse(a.toString().contains("staticMarker"));
         }
     }
 }

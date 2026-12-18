@@ -152,4 +152,30 @@ class NestedRulesTest {
         assertTrue(factory.lexicalAncestors(new Schema(URI.create("#/properties"), node("{}"), root)).isEmpty());
         assertTrue(factory.lexicalAncestors(new Schema(URI.create("#/unknown"), node("{}"), root)).isEmpty());
     }
+
+    @Test void nestedArrayReusesAlreadyGeneratedItemsAndPreservesExistingType() throws Exception {
+        var content = node("{\"type\":\"array\",\"items\":{\"type\":\"string\"}}");
+        var schema = new Schema(null, content, null);
+        var item = factory.getSchemaStore().create(schema, "#/items",
+                factory.getGenerationConfig().getRefFragmentPathDelimiters());
+        item.setJavaType(model.ref(String.class));
+        var existing = model.ref(java.util.List.class).narrow(model.ref(Integer.class));
+        schema.setJavaType(existing);
+        JClass result = new NestedArrayRule(factory).apply("Values", content, null,
+                model._package("example"), schema);
+        assertEquals("java.lang.String", result.getTypeParameters().get(0).fullName());
+        assertSame(existing, schema.getJavaType());
+    }
+
+    @Test void legacyPathUsesReferringClassOnlyWithinSameDocument() throws Exception {
+        var root = new Schema(URI.create("file:/Root.json"), node("{}"), null);
+        var rootType = model._class("example.Root");
+        var own = rootType._class(JMod.PUBLIC | JMod.STATIC, "Own");
+        var other = model._class("example.Other");
+        var legacy = new Schema(URI.create("file:/Root.json#definitions.detail"), node("{}"), root);
+        root.setJavaType(rootType);
+        assertSame(own, factory.objectContainer(own, legacy));
+        assertSame(rootType, factory.objectContainer(other, legacy));
+        assertSame(rootType, factory.objectContainer(other.getPackage(), legacy));
+    }
 }
