@@ -67,7 +67,12 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
     @Override
     public JType apply(String nodeName, JsonNode schemaNode, JsonNode parent, JClassContainer generatableType, Schema schema) {
 
+        if (schema != null && schema.isGenerated()) {
+            return schema.getJavaType();
+        }
+
         if (schemaNode.has("$ref")) {
+            final Schema sourceRoot = schema == null ? null : schema.getGrandParent();
             final Schema parentSchema = null != schema ? schema.getParent() : null;
             final String nameFromRef = nameFromRef(schemaNode.get("$ref").asText());
 
@@ -76,6 +81,17 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
 
             if (schema.isGenerated()) {
                 return schema.getJavaType();
+            }
+
+            // Establish the foreign document's owning class before generating its fragments.
+            Schema targetRoot = schema.getGrandParent();
+            if (targetRoot != schema && targetRoot != sourceRoot && !targetRoot.isGenerated()
+                    && targetRoot.getId() != null && isObjectRoot(targetRoot.getContent())) {
+                apply(Jsonschema2Pojo.getNodeName(targetRoot.getId().toString(), ruleFactory.getGenerationConfig()),
+                        targetRoot.getContent(), null, generatableType.getPackage(), targetRoot);
+                if (schema.isGenerated()) {
+                    return schema.getJavaType();
+                }
             }
 
             if (!Objects.equals(schema, parentSchema)) {
@@ -92,6 +108,14 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
         schema.setJavaTypeIfEmpty(javaType);
 
         return javaType;
+    }
+
+    private boolean isObjectRoot(JsonNode node) {
+        return !node.has("$ref") && !node.has("enum") && !node.has("existingJavaType")
+                && ("object".equals(node.path("type").asText()) || node.path("properties").size() > 0
+                    || (node.path("type").isArray() && node.path("type").size() == 2
+                        && node.path("type").toString().contains("\"object\"")
+                        && node.path("type").toString().contains("\"null\"")));
     }
 
     private String nameFromRef(String ref) {

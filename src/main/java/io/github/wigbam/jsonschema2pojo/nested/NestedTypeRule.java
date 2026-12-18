@@ -19,21 +19,15 @@ package io.github.wigbam.jsonschema2pojo.nested;
 
 import org.jsonschema2pojo.rules.*;
 
-import static org.jsonschema2pojo.rules.PrimitiveTypes.*;
-import static org.jsonschema2pojo.util.TypeUtil.*;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
-import org.jsonschema2pojo.GenerationConfig;
 import org.jsonschema2pojo.Schema;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.sun.codemodel.JClassContainer;
-import com.sun.codemodel.JCodeModel;
 import com.sun.codemodel.JType;
 import com.sun.codemodel.JDefinedClass;
 
@@ -84,42 +78,17 @@ final class NestedTypeRule implements Rule<JClassContainer, JType> {
     String propertyTypeName = getTypeName(node);
 
     JType type;
-
-    if (propertyTypeName.equals("object") || node.has("properties") && node.path("properties").size() > 0) {
-
+    if (propertyTypeName.equals("object") || node.path("properties").size() > 0) {
       JClassContainer container = ruleFactory.objectContainer(jClassContainer, schema);
-      if (container instanceof JDefinedClass && !node.has("javaType") && !node.has("existingJavaType")) {
-        type = new NestedObjectRule(ruleFactory, new org.jsonschema2pojo.util.ParcelableHelper(),
-            ruleFactory.getReflectionHelper()).apply(nodeName, node, parent, container, schema);
-      } else {
-        type = ruleFactory.getObjectRule().apply(nodeName, node, parent, jClassContainer.getPackage(), schema);
+      if (!(container instanceof JDefinedClass) || node.has("javaType") || node.has("existingJavaType")) {
+        return ruleFactory.upstreamTypeRule().apply(nodeName, node, parent, jClassContainer.getPackage(), schema);
       }
-    } else if (node.has("existingJavaType")) {
-      String typeName = node.path("existingJavaType").asText();
-
-      if (isPrimitive(typeName, jClassContainer.owner())) {
-        type = primitiveType(typeName, jClassContainer.owner());
-      } else {
-        type = resolveType(jClassContainer, typeName);
-      }
-    } else if (propertyTypeName.equals("string")) {
-
-      type = jClassContainer.owner().ref(String.class);
-    } else if (propertyTypeName.equals("number")) {
-
-      type = getNumberType(jClassContainer.owner(), ruleFactory.getGenerationConfig());
-    } else if (propertyTypeName.equals("integer")) {
-
-      type = getIntegerType(jClassContainer.owner(), node, ruleFactory.getGenerationConfig());
-    } else if (propertyTypeName.equals("boolean")) {
-
-      type = unboxIfNecessary(jClassContainer.owner().ref(Boolean.class), ruleFactory.getGenerationConfig());
-    } else if (propertyTypeName.equals("array")) {
-
+      type = new NestedObjectRule(ruleFactory, new org.jsonschema2pojo.util.ParcelableHelper(),
+          ruleFactory.getReflectionHelper()).apply(nodeName, node, parent, container, schema);
+    } else if (propertyTypeName.equals("array") && !node.has("existingJavaType")) {
       type = new NestedArrayRule(ruleFactory).apply(nodeName, node, parent, jClassContainer, schema);
     } else {
-
-      type = jClassContainer.owner().ref(Object.class);
+      return ruleFactory.upstreamTypeRule().apply(nodeName, node, parent, jClassContainer.getPackage(), schema);
     }
 
     if (!node.has("javaType") && !node.has("existingJavaType") && node.has("format")) {
@@ -149,45 +118,6 @@ final class NestedTypeRule implements Rule<JClassContainer, JType> {
     }
 
     return DEFAULT_TYPE_NAME;
-  }
-
-  private JType unboxIfNecessary(JType type, GenerationConfig config) {
-    if (config.isUsePrimitives()) {
-      return type.unboxify();
-    } else {
-      return type;
-    }
-  }
-
-  /**
-   * Returns the JType for an integer field. Handles type lookup and unboxing.
-   */
-  private JType getIntegerType(JCodeModel owner, JsonNode node, GenerationConfig config) {
-
-    if (config.isUseBigIntegers()) {
-      return unboxIfNecessary(owner.ref(BigInteger.class), config);
-    } else if (config.isUseLongIntegers() || node.has("minimum") && node.get("minimum").isLong() || node.has("maximum") && node.get("maximum")
-        .isLong()) {
-      return unboxIfNecessary(owner.ref(Long.class), config);
-    } else {
-      return unboxIfNecessary(owner.ref(Integer.class), config);
-    }
-
-  }
-
-  /**
-   * Returns the JType for a number field. Handles type lookup and unboxing.
-   */
-  private JType getNumberType(JCodeModel owner, GenerationConfig config) {
-
-    if (config.isUseBigDecimals()) {
-      return unboxIfNecessary(owner.ref(BigDecimal.class), config);
-    } else if (config.isUseDoubleNumbers()) {
-      return unboxIfNecessary(owner.ref(Double.class), config);
-    } else {
-      return unboxIfNecessary(owner.ref(Float.class), config);
-    }
-
   }
 
 }

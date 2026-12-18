@@ -159,4 +159,150 @@ class NestedGenerationTest {
             assertEquals(loader.loadClass("example.Explicit"), loader.loadClass("example.Root").getMethod("getDetail").getReturnType());
         }
     }
+
+    private void copyOriginalFixtures() throws Exception {
+        for (String name : List.of("singleLevel", "multipleLevel", "externalRef", "arrayItemWithDefinition")) {
+            try (var stream = getClass().getResourceAsStream("/pr1380/" + name + ".json")) {
+                assertNotNull(stream);
+                Files.copy(stream, temp.resolve(name + ".json"));
+            }
+        }
+    }
+
+    private void originalGenerate(SchemaMapper mapper, JCodeModel model, String name) throws Exception {
+        mapper.generate(model, Character.toUpperCase(name.charAt(0)) + name.substring(1),
+                "example", temp.resolve(name + ".json").toUri().toURL());
+    }
+
+    private void assertSingleLevel(URLClassLoader loader) throws Exception {
+        Class<?> root = loader.loadClass("example.SingleLevel");
+        assertEquals(Boolean.class, nested(root, "NestedOne").getMethod("getBar").getReturnType());
+        assertEquals(Integer.class, nested(root, "NestedTwo").getMethod("getFoo").getReturnType());
+    }
+
+    private void assertMultipleLevel(URLClassLoader loader) throws Exception {
+        Class<?> root = loader.loadClass("example.MultipleLevel");
+        assertEquals(String.class, nested(root, "NestedOne").getMethod("getFoo").getReturnType());
+        Class<?> two = nested(root, "NestedTwo");
+        assertEquals(nested(two, "Bar"), two.getMethod("getBar").getReturnType());
+    }
+
+    private void assertOriginalArray(URLClassLoader loader) throws Exception {
+        Class<?> root = loader.loadClass("example.ArrayItemWithDefinition");
+        Class<?> parent = nested(root, "Parent");
+        Class<?> child = nested(parent, "Child");
+        assertEquals(loader.loadClass("example.SingleLevel"), child.getMethod("getExternal").getReturnType());
+        assertEquals(parent, ((ParameterizedType) root.getMethod("getRefarray").getGenericReturnType())
+                .getActualTypeArguments()[0]);
+    }
+
+    @Test void originalSingleLevel() throws Exception {
+        copyOriginalFixtures();
+        var model = new JCodeModel();
+        originalGenerate(mapper(), model, "singleLevel");
+        try (var loader = compile(model)) { assertSingleLevel(loader); }
+    }
+
+    @Test void originalMultipleLevel() throws Exception {
+        copyOriginalFixtures();
+        var model = new JCodeModel();
+        originalGenerate(mapper(), model, "multipleLevel");
+        try (var loader = compile(model)) { assertMultipleLevel(loader); }
+    }
+
+    @Test void originalExternalRef() throws Exception {
+        copyOriginalFixtures();
+        var model = new JCodeModel();
+        originalGenerate(mapper(), model, "externalRef");
+        try (var loader = compile(model)) {
+            assertSingleLevel(loader);
+            assertEquals(loader.loadClass("example.SingleLevel"),
+                    loader.loadClass("example.ExternalRef").getMethod("getSubschema").getReturnType());
+        }
+    }
+
+    @Test void originalArrayWithDefinition() throws Exception {
+        copyOriginalFixtures();
+        var model = new JCodeModel();
+        originalGenerate(mapper(), model, "arrayItemWithDefinition");
+        try (var loader = compile(model)) { assertSingleLevel(loader); assertOriginalArray(loader); }
+    }
+
+    @Test void originalAllSchemasTogether() throws Exception {
+        copyOriginalFixtures();
+        var model = new JCodeModel();
+        var mapper = mapper();
+        for (String name : List.of("arrayItemWithDefinition", "externalRef", "multipleLevel", "singleLevel")) {
+            originalGenerate(mapper, model, name);
+        }
+        try (var loader = compile(model)) {
+            assertSingleLevel(loader);
+            assertMultipleLevel(loader);
+            assertOriginalArray(loader);
+            assertEquals(loader.loadClass("example.SingleLevel"),
+                    loader.loadClass("example.ExternalRef").getMethod("getSubschema").getReturnType());
+        }
+    }
+
+    @Test void foreignDefinitionBeforeRoot() throws Exception {
+        var model = new JCodeModel();
+        Files.writeString(temp.resolve("Foreign.json"), """
+          {"type":"object","definitions":{"detail":{"type":"object","properties":{"label":{"type":"string"}}}},
+           "properties":{"own":{"$ref":"#/definitions/detail"}}}
+          """);
+        var mapper = mapper();
+        generate(mapper, model, "Caller", """
+          {"type":"object","properties":{"foreign":{"$ref":"Foreign.json#/definitions/detail"}}}
+          """);
+        mapper.generate(model, "Foreign", "example", temp.resolve("Foreign.json").toUri().toURL());
+        try (var loader = compile(model)) {
+            Class<?> foreign = loader.loadClass("example.Foreign");
+            Class<?> detail = nested(foreign, "Detail");
+            assertEquals(detail, foreign.getMethod("getOwn").getReturnType());
+            assertEquals(detail, loader.loadClass("example.Caller").getMethod("getForeign").getReturnType());
+            assertThrows(ClassNotFoundException.class, () -> loader.loadClass("example.Caller$Detail"));
+            assertThrows(ClassNotFoundException.class, () -> loader.loadClass("example.Detail"));
+        }
+    }
+
+    @Test void definitionsOnlyDocumentUsesPackageScope() throws Exception {
+        var model = new JCodeModel();
+        Files.writeString(temp.resolve("Definitions.json"), """
+          {"definitions":{"detail":{"type":"object","properties":{"label":{"type":"string"}}}}}
+          """);
+        generate(mapper(), model, "Caller", """
+          {"type":"object","properties":{"foreign":{"$ref":"Definitions.json#/definitions/detail"}}}
+          """);
+        try (var loader = compile(model)) {
+            assertEquals(loader.loadClass("example.Detail"),
+                    loader.loadClass("example.Caller").getMethod("getForeign").getReturnType());
+            assertThrows(ClassNotFoundException.class, () -> loader.loadClass("example.Definitions"));
+        }
+    }
+
+    @Test void rootArrayItemsAreTopLevel() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Things", """
+          {"type":"array","items":{"type":"object","properties":{"code":{"type":"string"}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> thing = loader.loadClass("example.Thing");
+            assertNull(thing.getDeclaringClass());
+            assertEquals(String.class, thing.getMethod("getCode").getReturnType());
+        }
+    }
+
+    @Test void sameRootInlinePropertyReferenceReusesType() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{"alias":{"$ref":"#/properties/detail"},
+          "detail":{"type":"object","properties":{"value":{"type":"string"}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> detail = nested(root, "Detail");
+            assertEquals(detail, root.getMethod("getAlias").getReturnType());
+            assertEquals(detail, root.getMethod("getDetail").getReturnType());
+        }
+    }
 }

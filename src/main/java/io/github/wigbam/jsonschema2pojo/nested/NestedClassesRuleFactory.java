@@ -20,6 +20,8 @@ public final class NestedClassesRuleFactory extends RuleFactory {
     @Override public Rule<JClassContainer, JType> getSchemaRule() { return new NestedSchemaRule(this); }
     @Override public Rule<JClassContainer, JType> getTypeRule() { return new NestedTypeRule(this); }
 
+    Rule<JClassContainer, JType> upstreamTypeRule() { return super.getTypeRule(); }
+
     JClassContainer objectContainer(JClassContainer candidate, Schema schema) {
         if (schema == null || schema.getParent() == schema) return candidate.getPackage();
         JType root = schema.getGrandParent().getJavaType();
