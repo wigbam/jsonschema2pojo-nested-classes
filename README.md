@@ -102,7 +102,7 @@ buildscript {
     }
 }
 apply plugin: 'java'
-apply plugin: 'org.jsonschema2pojo'
+apply plugin: 'jsonschema2pojo'
 
 jsonSchema2Pojo {
     source = files('src/main/resources/schema')
@@ -112,7 +112,7 @@ jsonSchema2Pojo {
 }
 ```
 
-See the [tested Gradle consumer](consumer-tests/gradle/build.gradle). The tested Gradle version is 8.14.3.
+See the [tested Gradle consumer](consumer-tests/gradle/build.gradle). The plugin ID `jsonschema2pojo` works with every supported upstream version; the newer ID `org.jsonschema2pojo` is missing from the upstream 1.3.1 Gradle plugin. The tested Gradle version is 8.14.3.
 
 ## CLI and Java API
 

@@ -11,7 +11,7 @@ buildscript {
 }
 
 apply plugin: 'java'
-apply plugin: 'org.jsonschema2pojo'
+apply plugin: 'jsonschema2pojo'
 
 repositories { mavenCentral() }
 java {

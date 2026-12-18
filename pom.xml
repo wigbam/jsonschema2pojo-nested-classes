@@ -7,7 +7,7 @@
   <description>Static nested classes for jsonschema2pojo via a custom RuleFactory.</description>
   <url>https://github.com/wigbam/jsonschema2pojo-nested-classes</url>
   <licenses><license><name>Apache License, Version 2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license></licenses>
-  <developers><developer><id>wigbam</id><name>wigbam</name><url>https://github.com/wigbam</url></developer></developers>
+  <developers><developer><id>wigbam</id><name>Stepan Kolesnik</name><url>https://github.com/wigbam</url></developer></developers>
   <scm><connection>scm:git:https://github.com/wigbam/jsonschema2pojo-nested-classes.git</connection><developerConnection>scm:git:ssh://git@github.com/wigbam/jsonschema2pojo-nested-classes.git</developerConnection><url>https://github.com/wigbam/jsonschema2pojo-nested-classes</url><tag>v1.0.0</tag></scm>
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
