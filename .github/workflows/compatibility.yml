@@ -21,5 +21,7 @@ jobs:
           cache: maven
       - name: Build extension once against baseline
         run: mvn -B -ntp clean install
+      - name: Read extension version
+        run: echo "EXTENSION_VERSION=$(python scripts/project-version.py)" >> "$GITHUB_ENV"
       - name: Test baseline-built JAR with selected upstream version
-        run: mvn -B -ntp -f consumer-tests/maven/pom.xml -Dupstream.version=${{ matrix.upstream }} clean verify
+        run: mvn -B -ntp -f consumer-tests/maven/pom.xml "-Dextension.version=$EXTENSION_VERSION" -Dupstream.version=${{ matrix.upstream }} clean verify

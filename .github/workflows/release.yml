@@ -1,0 +1,106 @@
+name: Stage Maven Central release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable release tag (vMAJOR.MINOR.PATCH)
+        required: true
+        type: string
+      upload:
+        description: Upload to Central for manual validation/publication
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: maven-central-release
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: maven-central
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release tag and prior CI
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha="$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")"
+          git merge-base --is-ancestor "$sha" HEAD
+          for workflow in ci.yml consumer.yml compatibility.yml codeql.yml release-check.yml; do
+            count="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$sha&status=success&per_page=100" --jq '.total_count')"
+            if [ "$count" -lt 1 ]; then
+              echo "No successful $workflow run for $sha"
+              exit 1
+            fi
+          done
+          git checkout --detach "$sha"
+          version="$(python scripts/project-version.py)"
+          test "$RELEASE_TAG" = "v$version"
+          echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Import signing key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GPG_PRIVATE_KEY"
+          export GNUPGHOME="$(mktemp -d)"
+          chmod 700 "$GNUPGHOME"
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          keys="$(gpg --batch --with-colons --list-secret-keys)"
+          test "$(printf '%s\n' "$keys" | grep -c '^sec:')" -eq 1
+          fingerprint="$(printf '%s\n' "$keys" | awk -F: '$1=="fpr" {print $10; exit}')"
+          test -n "$fingerprint"
+          printf 'GNUPGHOME=%s\nGPG_FINGERPRINT=%s\n' "$GNUPGHOME" "$fingerprint" >> "$GITHUB_ENV"
+      - name: Build and sign release
+        env:
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: mvn -B -ntp -Prelease "-Dgpg.keyname=$GPG_FINGERPRINT" clean install
+      - name: Verify bundle and signatures
+        run: python scripts/build-central-bundle.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: central-bundle-${{ env.RELEASE_VERSION }}
+          path: target/central-bundle.zip
+          retention-days: 30
+      - name: Upload user-managed deployment
+        if: inputs.upload
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CENTRAL_USERNAME"
+          test -n "$CENTRAL_PASSWORD"
+          token="$(printf '%s:%s' "$CENTRAL_USERNAME" "$CENTRAL_PASSWORD" | base64 -w0)"
+          echo "::add-mask::$token"
+          deployment="$(curl --fail-with-body --silent --show-error --max-time 300 \
+            --header "Authorization: Bearer $token" \
+            --form 'bundle=@target/central-bundle.zip' \
+            'https://central.sonatype.com/api/v1/publisher/upload?publishingType=USER_MANAGED')"
+          [[ "$deployment" =~ ^[0-9a-fA-F-]{36}$ ]]
+          echo "Deployment ID: $deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Review validation and publish manually at https://central.sonatype.com/publishing/deployments' >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove signing key
+        if: always()
+        run: |
+          if [ -n "${GNUPGHOME:-}" ]; then
+            gpgconf --kill all || true
+            rm -rf -- "$GNUPGHOME"
+          fi

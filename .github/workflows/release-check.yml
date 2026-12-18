@@ -1,0 +1,57 @@
+name: Release dry run
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Set temporary non-snapshot version
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("pom.xml")
+          text = p.read_text()
+          text, count = re.subn(r"(?m)^  <version>[^<]+</version>$", "  <version>1.0.0-rc.1</version>", text)
+          assert count == 1
+          p.write_text(text)
+          PY
+      - name: Generate disposable signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$(mktemp -d)"
+          chmod 700 "$GNUPGHOME"
+          pass="$(openssl rand -hex 24)"
+          echo "::add-mask::$pass"
+          printf '%s\n' "$pass" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --quick-generate-key 'CI dry run <dry-run@example.invalid>' rsa2048 sign 1d
+          fingerprint="$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="fpr" {print $10; exit}')"
+          test -n "$fingerprint"
+          printf 'GNUPGHOME=%s\nMAVEN_GPG_PASSPHRASE=%s\nGPG_FINGERPRINT=%s\n' "$GNUPGHOME" "$pass" "$fingerprint" >> "$GITHUB_ENV"
+      - name: Build signed release candidate locally
+        run: mvn -B -ntp -Prelease "-Dgpg.keyname=$GPG_FINGERPRINT" clean install
+      - name: Verify signed Maven Central bundle
+        run: python scripts/build-central-bundle.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dry-run-bundle-NOT-FOR-PUBLICATION
+          path: target/central-bundle.zip
+          retention-days: 7
+      - name: Remove disposable signing key
+        if: always()
+        run: |
+          if [ -n "${GNUPGHOME:-}" ]; then
+            gpgconf --kill all || true
+            rm -rf -- "$GNUPGHOME"
+          fi

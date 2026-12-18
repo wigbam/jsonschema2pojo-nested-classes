@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: maven
+    directory: /consumer-tests/maven
+    schedule:
+      interval: weekly
+  - package-ecosystem: maven
+    directory: /consumer-tests/standalone
+    schedule:
+      interval: weekly
+  - package-ecosystem: gradle
+    directory: /consumer-tests/gradle
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

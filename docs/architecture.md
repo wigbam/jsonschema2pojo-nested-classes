@@ -13,3 +13,7 @@ Focused rule-level tests complement generated-source compilation and runtime tes
 ## Coverage policy
 
 Maven verify enforces aggregate JaCoCo coverage of at least 90% lines and 80% branches. The measured baseline after 50 tests is 93.96% lines and 81.51% branches on Linux Java 21/25 and Windows Java 21. The longer-term branch target of 85% remains open. Android Parcelable output, malformed reference cycles and specialized configuration combinations remain outside the verified scope.
+
+## Verified consumer interfaces
+
+The installed thin JAR has passed Maven, Gradle 8.14.3, CLI and Java API generation/compilation/runtime probes with upstream 1.3.3. A Maven consumer smoke test using the same baseline-built binary passed with upstream 1.3.2. These are targeted integration tests, not exhaustive backward-compatibility guarantees. See consumer-tests/README.md.
