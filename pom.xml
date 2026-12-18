@@ -28,14 +28,14 @@
       </resource>
     </resources>
     <plugins>
-    <plugin><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version></plugin>
+    <plugin><artifactId>maven-compiler-plugin</artifactId><version>3.16.0</version></plugin>
     <plugin><artifactId>maven-surefire-plugin</artifactId><version>3.5.2</version></plugin>
     <plugin><artifactId>maven-jar-plugin</artifactId><version>3.4.2</version>
       <configuration><archive><manifestEntries>
         <Automatic-Module-Name>io.github.wigbam.jsonschema2pojo.nested</Automatic-Module-Name>
       </manifestEntries></archive></configuration>
     </plugin>
-    <plugin><groupId>org.jacoco</groupId><artifactId>jacoco-maven-plugin</artifactId><version>0.8.13</version><executions>
+    <plugin><groupId>org.jacoco</groupId><artifactId>jacoco-maven-plugin</artifactId><version>0.8.16</version><executions>
       <execution><goals><goal>prepare-agent</goal></goals></execution>
       <execution><id>report</id><phase>verify</phase><goals><goal>report</goal></goals></execution>
       <execution><id>coverage-gate</id><phase>verify</phase><goals><goal>check</goal></goals>
@@ -50,10 +50,10 @@
     <profile>
       <id>release</id>
       <build><plugins>
-        <plugin><artifactId>maven-source-plugin</artifactId><version>3.3.1</version>
+        <plugin><artifactId>maven-source-plugin</artifactId><version>3.4.0</version>
           <executions><execution><id>sources</id><goals><goal>jar-no-fork</goal></goals></execution></executions>
         </plugin>
-        <plugin><artifactId>maven-javadoc-plugin</artifactId><version>3.11.2</version>
+        <plugin><artifactId>maven-javadoc-plugin</artifactId><version>3.12.0</version>
           <configuration><notimestamp>true</notimestamp></configuration>
           <executions><execution><id>javadoc</id><goals><goal>jar</goal></goals></execution></executions>
         </plugin>
