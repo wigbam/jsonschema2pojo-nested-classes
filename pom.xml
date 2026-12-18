@@ -28,7 +28,7 @@
     <plugins>
     <plugin><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version></plugin>
     <plugin><artifactId>maven-surefire-plugin</artifactId><version>3.5.2</version></plugin>
-    <plugin><groupId>org.jacoco</groupId><artifactId>jacoco-maven-plugin</artifactId><version>0.8.13</version><executions>
+    <plugin><groupId>org.jacoco</groupId><artifactId>jacoco-maven-plugin</artifactId><version>0.8.16</version><executions>
       <execution><goals><goal>prepare-agent</goal></goals></execution>
       <execution><id>report</id><phase>verify</phase><goals><goal>report</goal></goals></execution>
       <execution><id>coverage-gate</id><phase>verify</phase><goals><goal>check</goal></goals>
