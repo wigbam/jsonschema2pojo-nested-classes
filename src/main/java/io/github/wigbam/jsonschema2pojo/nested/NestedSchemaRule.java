@@ -21,17 +21,18 @@ import org.jsonschema2pojo.rules.*;
 
 import static org.apache.commons.lang3.StringUtils.*;
 
+import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
-import org.apache.commons.lang3.Strings;
 import org.jsonschema2pojo.Jsonschema2Pojo;
 import org.jsonschema2pojo.Schema;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.sun.codemodel.JClassContainer;
 import com.sun.codemodel.JType;
+import com.sun.codemodel.JDefinedClass;
 
 /**
  * Applies a JSON schema.
@@ -86,7 +87,11 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
             // Establish the foreign document's owning class before generating its fragments.
             Schema targetRoot = schema.getGrandParent();
             if (targetRoot != schema && targetRoot != sourceRoot && !targetRoot.isGenerated()
-                    && targetRoot.getId() != null && isObjectRoot(targetRoot.getContent())) {
+                    && targetRoot.getId() != null
+                    && (isObjectRoot(targetRoot.getContent())
+                        || (isArrayRoot(targetRoot.getContent()) && schema.getId().getFragment() != null
+                            && (schema.getId().getFragment().equals("/items")
+                                || schema.getId().getFragment().startsWith("/items/"))))) {
                 apply(Jsonschema2Pojo.getNodeName(targetRoot.getId().toString(), ruleFactory.getGenerationConfig()),
                         targetRoot.getContent(), null, generatableType.getPackage(), targetRoot);
                 if (schema.isGenerated()) {
@@ -96,12 +101,12 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
 
             // Generate a missing lexical object ancestor before a forward reference
             // to its property. Avoid eagerly generating inheritance branches.
-            java.util.List<Schema> ancestors = ruleFactory.lexicalAncestors(schema);
+            java.util.List<NestedClassesRuleFactory.LexicalAncestor> ancestors = ruleFactory.lexicalAncestors(schema);
             for (int i = ancestors.size() - 1; i >= 0; i--) {
-                Schema ancestor = ancestors.get(i);
-                String fragment = ancestor.getId().getFragment();
+                NestedClassesRuleFactory.LexicalAncestor entry = ancestors.get(i);
+                Schema ancestor = entry.schema();
                 if (!ancestor.isGenerated() && (isObjectRoot(ancestor.getContent()) || isArrayRoot(ancestor.getContent()))
-                        && !fragment.endsWith("/extends") && !fragment.endsWith("/items")) {
+                        && !entry.isStructural()) {
                     apply(ruleFactory.ancestorName(ancestor), ancestor.getContent(), null,
                             generatableType.getPackage(), ancestor);
                     if (schema.isGenerated()) return schema.getJavaType();
@@ -119,6 +124,9 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
                     ruleFactory.objectContainer(generatableType, schema), schema);
         } else {
             javaType = ruleFactory.getTypeRule().apply(nodeName, schemaNode, parent, generatableType, schema);
+        }
+        if (schemaNode.has("javaType") && javaType instanceof JDefinedClass) {
+            BinaryNames.validate((JDefinedClass) javaType);
         }
         schema.setJavaTypeIfEmpty(javaType);
 
@@ -142,13 +150,18 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
         }
 
         String nameFromRef;
-        if (!Strings.CS.contains(ref, "#")) {
+        if (!ref.contains("#")) {
             nameFromRef = Jsonschema2Pojo.getNodeName(ref, ruleFactory.getGenerationConfig());
         } else {
             String[] nameParts = split(ref, "/\\#");
             nameFromRef = nameParts[nameParts.length - 1];
         }
 
-        return URLDecoder.decode(nameFromRef, StandardCharsets.UTF_8);
+        try {
+            // URLDecoder.decode(String, Charset) needs Java 10; the extension targets Java 8.
+            return URLDecoder.decode(nameFromRef, StandardCharsets.UTF_8.name());
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException("UTF-8 is always supported", e);
+        }
     }
 }
