@@ -22,7 +22,6 @@ import com.sun.codemodel.JDefinedClass;
 import com.sun.codemodel.JPackage;
 import java.util.Iterator;
 import org.jsonschema2pojo.GenerationConfig;
-import org.jsonschema2pojo.util.NameHelper;
 
 /** Package-local binary class-file naming, independent of source nesting paths. */
 final class BinaryNames {
@@ -61,15 +60,14 @@ final class BinaryNames {
         return contains(container.getPackage().classes(), "", candidate(container, name), null);
     }
 
-    static boolean objectTaken(JClassContainer container, String name, GenerationConfig config,
-                               NameHelper names) {
+    static boolean objectTaken(JClassContainer container, String name, GenerationConfig config) {
         if (taken(container, name)) return true;
         if (!config.isGenerateBuilders() || !config.isUseInnerClassBuilders()) return false;
         // The upstream default inner builders are emitted before the properties.
-        String builder = candidate(container, name) + "$" + name + names.getBuilderClassNameSuffix();
+        String builder = candidate(container, name) + "$" + name + "Builder";
         JPackage pkg = container.getPackage();
         return contains(pkg.classes(), "", builder, null)
-                || contains(pkg.classes(), "", builder + names.getBaseBuilderClassNameSuffix(), null);
+                || contains(pkg.classes(), "", builder + "Base", null);
     }
 
     /** Explicit javaType names are not renamed. Reject a binary-only conflict. */

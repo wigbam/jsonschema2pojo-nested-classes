@@ -58,7 +58,7 @@ public class NestedClassesRuleFactory extends RuleFactory {
         return new NameHelper(config) {
             @Override public String getUniqueClassName(String nodeName, JsonNode node, JPackage pkg) {
                 String name = super.getUniqueClassName(nodeName, node, pkg);
-                while (BinaryNames.objectTaken(pkg, name, config, this)) {
+                while (BinaryNames.objectTaken(pkg, name, config)) {
                     name = MakeUniqueClassName.makeUnique(name);
                 }
                 return name;

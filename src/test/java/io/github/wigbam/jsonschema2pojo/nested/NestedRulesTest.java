@@ -132,8 +132,8 @@ class NestedRulesTest {
         };
         var pack = model._package("example");
         model._class("example.Order$OrderBuilderBase");
-        assertTrue(BinaryNames.objectTaken(pack, "Order", config, new org.jsonschema2pojo.util.NameHelper(config)));
-        assertFalse(BinaryNames.objectTaken(pack, "Other", config, new org.jsonschema2pojo.util.NameHelper(config)));
+        assertTrue(BinaryNames.objectTaken(pack, "Order", config));
+        assertFalse(BinaryNames.objectTaken(pack, "Other", config));
     }
 
     @Test void lexicalAncestorParserDistinguishesStructuralSteps() throws Exception {

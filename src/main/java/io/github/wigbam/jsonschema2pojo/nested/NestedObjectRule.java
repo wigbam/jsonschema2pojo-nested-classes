@@ -186,7 +186,7 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
     private JDefinedClass createClass(String nodeName, JsonNode node, JClassContainer container) {
 
         String name = ruleFactory.getNameHelper().getClassName(nodeName, node, container.getPackage());
-        while (BinaryNames.objectTaken(container, name, ruleFactory.getGenerationConfig(), ruleFactory.getNameHelper())) {
+        while (BinaryNames.objectTaken(container, name, ruleFactory.getGenerationConfig())) {
             name = MakeUniqueClassName.makeUnique(name);
         }
         try {
