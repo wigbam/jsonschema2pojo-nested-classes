@@ -7,7 +7,7 @@ base="$PWD"
 work="$base/consumer-tests/standalone"
 mkdir -p "$work/target"
 mvn -B -ntp -f "$work/pom.xml" -Dextension.version="$version" -Dupstream.version="$upstream" \
-    org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath \
+    org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
     -Dmdep.outputFile="$work/target/classpath.txt"
 cp="$(cat "$work/target/classpath.txt")"
 schema="$base/consumer-tests/shared/schema/Order.json"
