@@ -101,7 +101,19 @@ public class NestedClassesRuleFactory extends RuleFactory {
      * Recover enclosing object schemas from JSON pointer paths instead of
      * placing a referenced type in whichever class happened to request it.
      */
-    record LexicalAncestor(Schema schema, String keyword) {
+    static final class LexicalAncestor {
+        private final Schema schema;
+        private final String keyword;
+
+        LexicalAncestor(Schema schema, String keyword) {
+            this.schema = schema;
+            this.keyword = keyword;
+        }
+
+        Schema schema() { return schema; }
+
+        String keyword() { return keyword; }
+
         boolean isStructural() {
             return keyword.equals("items") || keyword.equals("extends");
         }
@@ -121,12 +133,19 @@ public class NestedClassesRuleFactory extends RuleFactory {
             String keyword = tokens[i];
             path.append('/').append(keyword);
             switch (keyword) {
-                case "properties", "definitions", "$defs", "patternProperties" -> {
+                case "properties":
+                case "definitions":
+                case "$defs":
+                case "patternProperties":
                     if (++i >= tokens.length) return new ArrayList<>();
                     path.append('/').append(tokens[i]);
-                }
-                case "items", "additionalProperties", "extends" -> { }
-                default -> { return new ArrayList<>(); }
+                    break;
+                case "items":
+                case "additionalProperties":
+                case "extends":
+                    break;
+                default:
+                    return new ArrayList<>();
             }
             if (i < tokens.length - 1) {
                 ancestors.add(0, new LexicalAncestor(getSchemaStore().create(document, "#" + path,
@@ -139,10 +158,12 @@ public class NestedClassesRuleFactory extends RuleFactory {
     JClassContainer objectContainer(JClassContainer candidate, Schema schema) {
         if (schema == null || schema.getParent() == schema) return candidate.getPackage();
         for (LexicalAncestor ancestor : lexicalAncestors(schema)) {
-            if (ancestor.schema().getJavaType() instanceof JDefinedClass owner) return owner;
+            JType type = ancestor.schema().getJavaType();
+            if (type instanceof JDefinedClass) return (JDefinedClass) type;
         }
         JType root = schema.getGrandParent().getJavaType();
-        if (root instanceof JDefinedClass owner) {
+        if (root instanceof JDefinedClass) {
+            JDefinedClass owner = (JDefinedClass) root;
             // Non-pointer fragment syntax remains supported by upstream.
             if (schema.getId() != null && schema.getId().getFragment() != null
                     && !schema.getId().getFragment().startsWith("/")

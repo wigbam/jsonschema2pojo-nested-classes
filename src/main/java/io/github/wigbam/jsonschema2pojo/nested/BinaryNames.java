@@ -33,7 +33,7 @@ final class BinaryNames {
     }
 
     private static String candidate(JClassContainer container, String name) {
-        return container instanceof JDefinedClass owner ? binaryName(owner) + "$" + name : name;
+        return container instanceof JDefinedClass ? binaryName((JDefinedClass) container) + "$" + name : name;
     }
 
     // Only descend into branches which could contain the requested binary name.
@@ -53,7 +53,7 @@ final class BinaryNames {
 
     static boolean taken(JClassContainer container, String name) {
         // Java also prohibits member types from shadowing an enclosing type.
-        for (JClass owner = container instanceof JDefinedClass c ? c : null;
+        for (JClass owner = container instanceof JDefinedClass ? (JDefinedClass) container : null;
              owner != null; owner = owner.outer()) {
             if (owner.name().equalsIgnoreCase(name)) return true;
         }

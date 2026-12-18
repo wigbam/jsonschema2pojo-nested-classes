@@ -21,6 +21,7 @@ import org.jsonschema2pojo.rules.*;
 
 import static org.apache.commons.lang3.StringUtils.*;
 
+import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
@@ -100,9 +101,9 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
 
             // Generate a missing lexical object ancestor before a forward reference
             // to its property. Avoid eagerly generating inheritance branches.
-            var ancestors = ruleFactory.lexicalAncestors(schema);
+            java.util.List<NestedClassesRuleFactory.LexicalAncestor> ancestors = ruleFactory.lexicalAncestors(schema);
             for (int i = ancestors.size() - 1; i >= 0; i--) {
-                var entry = ancestors.get(i);
+                NestedClassesRuleFactory.LexicalAncestor entry = ancestors.get(i);
                 Schema ancestor = entry.schema();
                 if (!ancestor.isGenerated() && (isObjectRoot(ancestor.getContent()) || isArrayRoot(ancestor.getContent()))
                         && !entry.isStructural()) {
@@ -124,8 +125,8 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
         } else {
             javaType = ruleFactory.getTypeRule().apply(nodeName, schemaNode, parent, generatableType, schema);
         }
-        if (schemaNode.has("javaType") && javaType instanceof JDefinedClass defined) {
-            BinaryNames.validate(defined);
+        if (schemaNode.has("javaType") && javaType instanceof JDefinedClass) {
+            BinaryNames.validate((JDefinedClass) javaType);
         }
         schema.setJavaTypeIfEmpty(javaType);
 
@@ -156,6 +157,11 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
             nameFromRef = nameParts[nameParts.length - 1];
         }
 
-        return URLDecoder.decode(nameFromRef, StandardCharsets.UTF_8);
+        try {
+            // URLDecoder.decode(String, Charset) needs Java 10; the extension targets Java 8.
+            return URLDecoder.decode(nameFromRef, StandardCharsets.UTF_8.name());
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException("UTF-8 is always supported", e);
+        }
     }
 }

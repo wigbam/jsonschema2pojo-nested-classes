@@ -15,8 +15,10 @@ apply plugin: 'jsonschema2pojo'
 
 repositories { mavenCentral() }
 java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
+    // Java 17 normally; Java 8 when Gradle itself runs on Java 8 (jsonschema2pojo 1.2.x).
+    def level = JavaVersion.current().isJava9Compatible() ? JavaVersion.VERSION_17 : JavaVersion.VERSION_1_8
+    sourceCompatibility = level
+    targetCompatibility = level
 }
 
 dependencies {

@@ -5,13 +5,15 @@ import org.jsonschema2pojo.SchemaGenerator;
 import io.github.wigbam.jsonschema2pojo.nested.NestedClassesRuleFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 
+/** Plain Java 8 so it also runs with jsonschema2pojo 1.2.x on a Java 8 JVM. */
 public final class ApiGenerator {
     public static final class CustomFactory extends NestedClassesRuleFactory {
         @Override public org.jsonschema2pojo.rules.Rule<com.sun.codemodel.JDocCommentable, com.sun.codemodel.JDocComment> getDescriptionRule() {
-            var delegate = super.getDescriptionRule();
+            org.jsonschema2pojo.rules.Rule<com.sun.codemodel.JDocCommentable, com.sun.codemodel.JDocComment> delegate = super.getDescriptionRule();
             return (name, node, parent, target, schema) -> {
-                var comment = delegate.apply(name, node, parent, target, schema);
+                com.sun.codemodel.JDocComment comment = delegate.apply(name, node, parent, target, schema);
                 comment.append(" Custom consumer marker.");
                 return comment;
             };
@@ -19,10 +21,10 @@ public final class ApiGenerator {
     }
 
     public static void main(String[] args) throws Exception {
-        Path input = Path.of(args[0]);
-        Path output = Files.createDirectories(Path.of(args[1]));
-        var model = new JCodeModel();
-        var mapper = new SchemaMapper(new CustomFactory(), new SchemaGenerator());
+        Path input = Paths.get(args[0]);
+        Path output = Files.createDirectories(Paths.get(args[1]));
+        JCodeModel model = new JCodeModel();
+        SchemaMapper mapper = new SchemaMapper(new CustomFactory(), new SchemaGenerator());
         mapper.generate(model, "Order", "example.generated", input.toUri().toURL());
         model.build(output.toFile());
     }

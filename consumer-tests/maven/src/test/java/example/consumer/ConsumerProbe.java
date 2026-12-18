@@ -4,20 +4,21 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import example.generated.Order;
 import java.lang.reflect.Modifier;
 
+/** Plain Java 8 so it also runs with jsonschema2pojo 1.2.x on a Java 8 JVM. */
 public final class ConsumerProbe {
     public static void verify() throws Exception {
-        var order = new Order();
-        var address = new Order.Address();
-        var coordinates = new Order.Address.Coordinates();
+        Order order = new Order();
+        Order.Address address = new Order.Address();
+        Order.Address.Coordinates coordinates = new Order.Address.Coordinates();
         coordinates.setLatitude(51.5);
         address.setCity("London");
         address.setCoordinates(coordinates);
         order.setAddress(address);
-        var item = new Order.Item();
+        Order.Item item = new Order.Item();
         item.setCode("ABC");
         order.getItems().add(item);
-        var mapper = new ObjectMapper();
-        var copy = mapper.readValue(mapper.writeValueAsString(order), Order.class);
+        ObjectMapper mapper = new ObjectMapper();
+        Order copy = mapper.readValue(mapper.writeValueAsString(order), Order.class);
         if (!order.equals(copy)) throw new AssertionError("JSON round trip failed");
         for (Class<?> c : new Class<?>[]{Order.Address.class, Order.Address.Coordinates.class, Order.Item.class}) {
             if (!Modifier.isStatic(c.getModifiers()) || !Modifier.isPublic(c.getModifiers()))

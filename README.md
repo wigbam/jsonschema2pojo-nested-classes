@@ -10,7 +10,8 @@ An independent custom RuleFactory extension for [jsonschema2pojo](https://github
 
 ## Compatibility
 
-- **Java 17 or later** is required to run the generator (Maven, Gradle or CLI). The generated code has no dependency on this extension.
+- **Java:** the extension needs no newer Java than jsonschema2pojo itself. It is compiled for Java 8, so it runs with jsonschema2pojo 1.2.x on Java 8 or later and with 1.3.x on Java 17 or later (which 1.3.x requires). CI runs the Maven, Gradle, CLI and Java API consumers on a real Java 8 JVM with 1.2.2. The generated code has no dependency on this extension.
+- **Building the extension** from source needs JDK 17 or later (the tests use Java 17); the published JAR still targets Java 8.
 - **jsonschema2pojo:** built against 1.3.3. CI runs the full regression suite and a Maven consumer test with 1.2.2, 1.3.1, 1.3.2 and 1.3.3.
 - **jsonschema2pojo 1.3.0** is not supported with Maven: its Maven plugin fails on its own (`NoClassDefFoundError: org/codehaus/plexus/util/DirectoryScanner`), with or without this extension. Use 1.3.1 or later.
 - Versions before 1.2.2 are untested.
@@ -157,6 +158,6 @@ See [standalone consumer verification](scripts/test-standalone.sh).
 mvn clean verify
 ```
 
-CI exercises 76 generated-source and rule-level tests, generated Java compilation and runtime behavior, JDK 17/21/25, Linux/Windows/macOS, four actual consumer interfaces, and mandatory JaCoCo coverage of 90% lines and 80% branches. For release procedure see [release documentation](docs/release.md).
+CI exercises 76 generated-source and rule-level tests, generated Java compilation and runtime behavior, JDK 17/21/25 for the build, a Java 8 runtime for jsonschema2pojo 1.2.x consumers, Linux/Windows/macOS, four actual consumer interfaces, and mandatory JaCoCo coverage of 90% lines and 80% branches. For release procedure see [release documentation](docs/release.md).
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

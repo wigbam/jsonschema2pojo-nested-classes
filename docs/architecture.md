@@ -16,7 +16,11 @@ Focused rule-level tests complement generated-source compilation and runtime tes
 
 ## Coverage policy
 
-Maven verify enforces aggregate JaCoCo coverage of at least 90% lines and 80% branches. The measured baseline after 76 tests is 98.56% lines and 90.70% branches. The 90% aspirational branch target is met; the mandatory thresholds remain unchanged. Parcelable generation is tested at source and CodeModel level; Android compilation/runtime, malformed reference cycles and specialized configuration combinations remain outside the verified scope.
+Maven verify enforces aggregate JaCoCo coverage of at least 90% lines and 80% branches. The measured baseline after 76 tests is 98.12% lines and 90.70% branches. The 90% aspirational branch target is met; the mandatory thresholds remain unchanged. Parcelable generation is tested at source and CodeModel level; Android compilation/runtime, malformed reference cycles and specialized configuration combinations remain outside the verified scope.
+
+## Java version
+
+Main code is compiled with `--release 8` so the extension runs wherever jsonschema2pojo does: Java 8 for 1.2.x and Java 17 for 1.3.x. Tests are compiled for Java 17 (`maven.compiler.testRelease`), so building the project needs JDK 17 or later. Main code must therefore avoid newer syntax (records, switch expressions, pattern matching, `var`) and Java 9+ APIs; `--release 8` rejects the APIs at compile time, `scripts/check-jar.py` and the release bundle check reject any class newer than Java 8, and the Java 8 CI job runs the real consumers on Java 8. The published classes, compiled against 1.3.3, also link against 1.2.2: the full suite passes with those classes and the 1.2.2 API.
 
 ## Verified consumer interfaces
 

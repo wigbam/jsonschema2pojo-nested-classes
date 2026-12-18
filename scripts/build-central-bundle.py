@@ -40,6 +40,10 @@ for name in files:
                     raise ValueError("Not a thin extension JAR")
                 if not {"META-INF/LICENSE", "META-INF/NOTICE"}.issubset(entries):
                     raise ValueError("Missing distribution notices")
+                # jsonschema2pojo 1.2.x runs on Java 8, so the extension must too.
+                too_new = [c for c in classes if int.from_bytes(jar.read(c)[6:8], "big") > 52]
+                if too_new:
+                    raise ValueError(f"Classes compiled for a newer Java than 8: {too_new}")
             elif name.endswith("-sources.jar") and not any(e.endswith("NestedClassesRuleFactory.java") for e in entries):
                 raise ValueError("Missing actual Java sources")
             elif name.endswith("-javadoc.jar") and not any(e.endswith("NestedClassesRuleFactory.html") for e in entries):
