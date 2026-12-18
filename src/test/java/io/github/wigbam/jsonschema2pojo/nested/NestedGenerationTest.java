@@ -1068,8 +1068,23 @@ class NestedGenerationTest {
         String code = Files.readString(src.resolve("example/Root.java"));
         assertTrue(code.contains("public static class Detail"));
         assertTrue(code.contains("Detail()"));
-        assertTrue(code.contains("Detail(Parcel in)"));
-        assertTrue(code.contains("Creator<Root.Detail>") || code.contains("Creator<Detail>"));
+        var members = model._getClass("example.Root").classes();
+        com.sun.codemodel.JDefinedClass detail = null;
+        while (members.hasNext()) {
+            var member = members.next();
+            if (member.name().equals("Detail")) detail = member;
+        }
+        assertNotNull(detail);
+        assertTrue(detail.fields().containsKey("CREATOR"));
+        boolean parcelConstructor = false;
+        var ctors = detail.constructors();
+        while (ctors.hasNext()) {
+            var ctor = ctors.next();
+            if (ctor.params().size() == 1 && ctor.params().get(0).type().fullName().equals("android.os.Parcel")) {
+                parcelConstructor = true;
+            }
+        }
+        assertTrue(parcelConstructor, "Nested type must have a Parcel constructor");
         assertTrue(code.contains("writeToParcel"));
         // Android runtime is deliberately not required for this source-level test.
     }
