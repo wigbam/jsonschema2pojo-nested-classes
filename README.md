@@ -5,7 +5,7 @@
 
 An independent custom RuleFactory extension for [jsonschema2pojo](https://github.com/joelittlejohn/jsonschema2pojo). Generates public static nested classes for object subschemas while retaining the upstream generator for other types. Based on [PR #1380](https://github.com/joelittlejohn/jsonschema2pojo/pull/1380).
 
-**Status:** development snapshot; not yet published to Maven Central. Java 17+ is required for the generator. Baseline upstream 1.3.3; Maven consumer smoke test also passed with 1.3.2. See [architecture and limitations](docs/architecture.md).
+**Version:** 1.0.0 (first release; publication pending until the Central deployment is published). Java 17+ is required for the generator. Baseline upstream 1.3.3; Maven consumer smoke test also passed with 1.3.2. See [architecture and limitations](docs/architecture.md).
 
 ## Example
 
@@ -37,7 +37,9 @@ public class Order {
 }
 ```
 
-## Install the development snapshot locally
+## Installation
+
+Until version 1.0.0 is available in Maven Central, build and install locally:
 
 ```sh
 git clone https://github.com/wigbam/jsonschema2pojo-nested-classes.git
@@ -45,7 +47,7 @@ cd jsonschema2pojo-nested-classes
 mvn clean install
 ```
 
-Coordinates: `io.github.wigbam:jsonschema2pojo-nested-classes:0.1.0-SNAPSHOT`. Selecting the custom rule factory enables nesting; no upstream configuration flag is required.
+Coordinates: `io.github.wigbam:jsonschema2pojo-nested-classes:1.0.0`. Selecting the custom rule factory enables nesting; no upstream configuration flag is required.
 
 ## Maven
 
@@ -60,7 +62,7 @@ Add the extension to the generator plugin's dependencies, not your application's
     <dependency>
       <groupId>io.github.wigbam</groupId>
       <artifactId>jsonschema2pojo-nested-classes</artifactId>
-      <version>0.1.0-SNAPSHOT</version>
+      <version>1.0.0</version>
     </dependency>
   </dependencies>
   <configuration>
@@ -80,13 +82,13 @@ Add the annotation/data-binding dependencies required by your generator configur
 ```groovy
 buildscript {
     repositories {
-        mavenLocal() // for the development snapshot
+        mavenLocal() // only needed for a local build
         mavenCentral()
         gradlePluginPortal()
     }
     dependencies {
         classpath 'org.jsonschema2pojo:jsonschema2pojo-gradle-plugin:1.3.3'
-        classpath 'io.github.wigbam:jsonschema2pojo-nested-classes:0.1.0-SNAPSHOT'
+        classpath 'io.github.wigbam:jsonschema2pojo-nested-classes:1.0.0'
     }
 }
 apply plugin: 'java'

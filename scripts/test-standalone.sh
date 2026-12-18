@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-version="${1:-0.1.0-SNAPSHOT}"
+version="${1:-1.0.0}"
 upstream="${2:-1.3.3}"
 cd "$(dirname "$0")/.."
 base="$PWD"

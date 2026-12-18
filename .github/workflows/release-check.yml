@@ -16,16 +16,23 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - name: Set temporary non-snapshot version
+      - name: Select dry-run version
         run: |
           python - <<'PY'
           from pathlib import Path
           import re
           p = Path("pom.xml")
           text = p.read_text()
-          text, count = re.subn(r"(?m)^  <version>[^<]+</version>$", "  <version>1.0.0-rc.1</version>", text)
-          assert count == 1
-          p.write_text(text)
+          match = re.search(r"(?m)^  <version>([^<]+)</version>$", text)
+          assert match is not None
+          version = match.group(1)
+          if version.endswith("-SNAPSHOT"):
+              version = version.removesuffix("-SNAPSHOT") + "-rc.1"
+              text, count = re.subn(r"(?m)^  <version>[^<]+</version>$", f"  <version>{version}</version>", text)
+              assert count == 1
+              p.write_text(text)
+          assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?", version)
+          print("Dry-run version:", version)
           PY
       - name: Generate disposable signing key
         shell: bash

@@ -6,7 +6,7 @@
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <extension.version>0.1.0-SNAPSHOT</extension.version>
+    <extension.version>1.0.0</extension.version>
     <upstream.version>1.3.3</upstream.version>
   </properties>
   <dependencies>
