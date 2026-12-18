@@ -23,9 +23,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class NestedGenerationTest {
     @TempDir Path temp;
     private SchemaMapper mapper() {
-        var config = new DefaultGenerationConfig() {
+        return mapper(new DefaultGenerationConfig() {
             @Override public boolean isIncludeGeneratedAnnotation() { return false; }
-        };
+        });
+    }
+
+    private SchemaMapper mapper(DefaultGenerationConfig config) {
         return new SchemaMapper(new NestedClassesRuleFactory(config, new Jackson2Annotator(config),
                 new SchemaStore()), new SchemaGenerator());
     }
@@ -304,5 +307,216 @@ class NestedGenerationTest {
             assertEquals(detail, root.getMethod("getAlias").getReturnType());
             assertEquals(detail, root.getMethod("getDetail").getReturnType());
         }
+    }
+
+    @Test void nestedDefinitionOwnedByDocumentNotFirstReferrer() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","definitions":{"shared":{"type":"object","properties":{"value":{"type":"string"}}}},
+           "properties":{"left":{"type":"object","properties":{"ref":{"$ref":"#/definitions/shared"}}},
+                         "right":{"$ref":"#/definitions/shared"}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> shared = nested(root, "Shared");
+            assertEquals(shared, nested(root, "Left").getMethod("getRef").getReturnType());
+            assertEquals(shared, root.getMethod("getRight").getReturnType());
+        }
+    }
+
+    @Test void deepForwardReferenceUsesLexicalOwner() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{
+           "alias":{"$ref":"#/properties/owner/properties/detail"},
+           "owner":{"type":"object","properties":{"detail":{"type":"object","properties":{"value":{"type":"string"}}}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> detail = nested(nested(root, "Owner"), "Detail");
+            assertEquals(detail, root.getMethod("getAlias").getReturnType());
+        }
+    }
+
+    @Test void rootArrayItemOwnsItsNestedObjects() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Things", """
+          {"type":"array","items":{"type":"object","properties":{"detail":{"type":"object","properties":{"value":{"type":"string"}}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> thing = loader.loadClass("example.Thing");
+            assertEquals(nested(thing, "Detail"), thing.getMethod("getDetail").getReturnType());
+        }
+    }
+
+    @Test void explicitJavaTypeOwnsItsNestedObjects() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{"explicit":{"type":"object","javaType":"other.Explicit",
+           "properties":{"detail":{"type":"object","properties":{"value":{"type":"string"}}}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> explicit = loader.loadClass("other.Explicit");
+            assertEquals(nested(explicit, "Detail"), explicit.getMethod("getDetail").getReturnType());
+        }
+    }
+
+    @Test void enumNameCannotShadowEnclosingClass() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{"root":{"type":"string","enum":["yes","no"]}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> type = root.getMethod("getRoot").getReturnType();
+            assertTrue(type.isEnum());
+            assertSame(root, type.getDeclaringClass());
+            assertNotEquals("Root", type.getSimpleName());
+            assertEquals(2, type.getEnumConstants().length);
+        }
+    }
+
+    @Test void foreignRootEnumRemainsTopLevel() throws Exception {
+        var model = new JCodeModel();
+        Files.writeString(temp.resolve("Status.json"), """
+          {"type":"string","enum":["active","inactive"]}
+          """);
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{"status":{"$ref":"Status.json"}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> status = loader.loadClass("example.Status");
+            assertTrue(status.isEnum());
+            assertEquals(status, loader.loadClass("example.Root").getMethod("getStatus").getReturnType());
+        }
+    }
+
+    @Test void mapsSetsAndNestedArrays() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{
+           "entries":{"type":"array","uniqueItems":true,"items":{"type":"object","properties":{"id":{"type":"integer"}}}},
+           "matrix":{"type":"array","items":{"type":"array","items":{"type":"integer"}}},
+           "dictionary":{"type":"object","additionalProperties":{"type":"object","properties":{"code":{"type":"string"}}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            var set = (ParameterizedType) root.getMethod("getEntries").getGenericReturnType();
+            assertEquals(java.util.Set.class, set.getRawType());
+            assertEquals(nested(root, "Entry"), set.getActualTypeArguments()[0]);
+            var matrix = (ParameterizedType) root.getMethod("getMatrix").getGenericReturnType();
+            assertEquals(List.class, matrix.getRawType());
+            assertEquals(Integer.class, ((ParameterizedType) matrix.getActualTypeArguments()[0]).getActualTypeArguments()[0]);
+            Class<?> dictionary = nested(root, "Dictionary");
+            var map = (ParameterizedType) dictionary.getMethod("getAdditionalProperties").getGenericReturnType();
+            assertEquals(java.util.Map.class, map.getRawType());
+            Class<?> value = (Class<?>) map.getActualTypeArguments()[1];
+            assertSame(dictionary, value.getDeclaringClass());
+            assertEquals(String.class, value.getMethod("getCode").getReturnType());
+        }
+    }
+
+    @Test void nestedConstructorsFluentBuildersAndObjectMethods() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(new DefaultGenerationConfig() {
+            @Override public boolean isIncludeGeneratedAnnotation() { return false; }
+            @Override public boolean isIncludeConstructors() { return true; }
+            @Override public boolean isGenerateBuilders() { return true; }
+            @Override public boolean isSerializable() { return true; }
+        }), model, "Root", """
+          {"type":"object","properties":{"detail":{"type":"object","additionalProperties":false,
+          "properties":{"value":{"type":"string"}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> detail = nested(loader.loadClass("example.Root"), "Detail");
+            Object a = detail.getConstructor(String.class).newInstance("one");
+            Object b = detail.getConstructor(String.class).newInstance("one");
+            assertEquals(a, b);
+            assertEquals(a.hashCode(), b.hashCode());
+            assertTrue(a.toString().contains("one"));
+            assertTrue(java.io.Serializable.class.isAssignableFrom(detail));
+            assertSame(a, detail.getMethod("withValue", String.class).invoke(a, "two"));
+            assertEquals("two", detail.getMethod("getValue").invoke(a));
+        }
+    }
+
+    @Test void nestedInnerClassBuilder() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(new DefaultGenerationConfig() {
+            @Override public boolean isIncludeGeneratedAnnotation() { return false; }
+            @Override public boolean isGenerateBuilders() { return true; }
+            @Override public boolean isUseInnerClassBuilders() { return true; }
+        }), model, "Root", """
+          {"type":"object","properties":{"detail":{"type":"object","properties":{"value":{"type":"string"}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> detail = nested(loader.loadClass("example.Root"), "Detail");
+            Object builder = detail.getMethod("builder").invoke(null);
+            Object result = builder.getClass().getMethod("build").invoke(builder);
+            assertEquals(detail, result.getClass());
+        }
+    }
+
+    @Test void namingConfigurationAndPrimitiveTypes() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(new DefaultGenerationConfig() {
+            @Override public boolean isIncludeGeneratedAnnotation() { return false; }
+            @Override public boolean isUsePrimitives() { return true; }
+            @Override public boolean isUseTitleAsClassname() { return true; }
+            @Override public String getClassNamePrefix() { return "X"; }
+            @Override public String getClassNameSuffix() { return "Dto"; }
+        }), model, "Root", """
+          {"type":"object","properties":{"detail":{"type":["object","null"],"title":"Named",
+            "properties":{"count":{"type":"integer"},"active":{"type":"boolean"}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> detail = nested(loader.loadClass("example.XRootDto"), "XNamedDto");
+            assertEquals(int.class, detail.getMethod("getCount").getReturnType());
+            assertEquals(boolean.class, detail.getMethod("isActive").getReturnType());
+        }
+    }
+
+    @Test void nestedInheritanceFromSharedDefinition() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","definitions":{"base":{"type":"object","properties":{"id":{"type":"string"}}}},
+           "properties":{"child":{"type":"object","extends":{"$ref":"#/definitions/base"},
+                                  "properties":{"value":{"type":"integer"}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> base = nested(root, "Base");
+            Class<?> child = nested(root, "Child");
+            assertEquals(base, child.getSuperclass());
+            assertEquals(String.class, child.getMethod("getId").getReturnType());
+            assertEquals(Integer.class, child.getMethod("getValue").getReturnType());
+        }
+    }
+
+    @Test void explicitExistingJavaTypeIsReused() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{"detail":{"type":"object","existingJavaType":"java.util.Map<java.lang.String,java.lang.String>"}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            assertEquals(java.util.Map.class, root.getMethod("getDetail").getReturnType());
+            assertThrows(ClassNotFoundException.class, () -> loader.loadClass("example.Root$Detail"));
+        }
+    }
+
+    @Test void independentGenerationSessionsDoNotShareClasses() throws Exception {
+        String json = """
+          {"type":"object","properties":{"detail":{"type":"object","properties":{"value":{"type":"string"}}}}}
+          """;
+        var first = new JCodeModel();
+        var second = new JCodeModel();
+        generate(mapper(), first, "Root", json);
+        generate(mapper(), second, "Root", json);
+        var a = Files.createDirectories(temp.resolve("first"));
+        var b = Files.createDirectories(temp.resolve("second"));
+        first.build(a.toFile());
+        second.build(b.toFile());
+        assertEquals(Files.readString(a.resolve("example/Root.java")), Files.readString(b.resolve("example/Root.java")));
     }
 }

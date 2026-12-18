@@ -41,9 +41,9 @@ import com.sun.codemodel.JType;
  */
 final class NestedSchemaRule implements Rule<JClassContainer, JType> {
 
-    private final RuleFactory ruleFactory;
+    private final NestedClassesRuleFactory ruleFactory;
 
-    NestedSchemaRule(RuleFactory ruleFactory) {
+    NestedSchemaRule(NestedClassesRuleFactory ruleFactory) {
         this.ruleFactory = ruleFactory;
     }
 
@@ -94,6 +94,20 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
                 }
             }
 
+            // Generate a missing lexical object ancestor before a forward reference
+            // to its property. Avoid eagerly generating inheritance branches.
+            java.util.List<Schema> ancestors = ruleFactory.lexicalAncestors(schema);
+            for (int i = ancestors.size() - 1; i >= 0; i--) {
+                Schema ancestor = ancestors.get(i);
+                String fragment = ancestor.getId().getFragment();
+                if (!ancestor.isGenerated() && isObjectRoot(ancestor.getContent())
+                        && !fragment.endsWith("/extends") && !fragment.endsWith("/items")) {
+                    apply(ruleFactory.ancestorName(ancestor), ancestor.getContent(), null,
+                            generatableType.getPackage(), ancestor);
+                    if (schema.isGenerated()) return schema.getJavaType();
+                }
+            }
+
             if (!Objects.equals(schema, parentSchema)) {
                 return apply(nameFromRef != null ? nameFromRef : nodeName, schemaNode, parent, generatableType, schema);
             }
@@ -101,7 +115,8 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
 
         JType javaType;
         if (schemaNode.has("enum")) {
-            javaType = ruleFactory.getEnumRule().apply(nodeName, schemaNode, parent, generatableType, schema);
+            javaType = ruleFactory.getEnumRule().apply(nodeName, schemaNode, parent,
+                    ruleFactory.objectContainer(generatableType, schema), schema);
         } else {
             javaType = ruleFactory.getTypeRule().apply(nodeName, schemaNode, parent, generatableType, schema);
         }

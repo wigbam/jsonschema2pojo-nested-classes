@@ -1,3 +1,7 @@
 # Architecture
 
 Override SchemaRule and TypeRule; delegate scalar types, top-level objects and explicit Java types to upstream. Adapt ObjectRule only for nested objects and ArrayRule to preserve lexical context. No upstream binary changes. A foreign object document is generated before a referenced fragment when an owner has not yet been established. Root arrays and definitions-only documents use package scope; no synthetic root is created. Cached generated types are reused. The original PR fixtures are preserved in src/test/resources/pr1380. Remaining edge cases include complex inheritance, enum collisions, deeply nested forward references, source types and consumer integration. Derived from upstream 1.3.3 and PR #1380.
+
+## Lexical ownership
+
+For standard JSON pointers, recover object ownership from the nearest generated lexical ancestor rather than the referring class. Missing object ancestors can be generated when resolving forward references. Definitions belong to their document class; explicit Java types and object elements of root arrays own their own children. Non-pointer legacy references retain a compatibility fallback. Enum generation delegates to upstream with enclosing-name collision protection and ownership selection. Forward references through array items and inheritance need further dedicated tests.
