@@ -129,14 +129,14 @@ java -cp "$CP" org.jsonschema2pojo.cli.Jsonschema2PojoCLI \
 For direct Java API use, include both jsonschema2pojo-core and the extension (core is a provided dependency of the extension):
 
 ```java
-var model = new com.sun.codemodel.JCodeModel();
-var mapper = new org.jsonschema2pojo.SchemaMapper(
+com.sun.codemodel.JCodeModel model = new com.sun.codemodel.JCodeModel();
+org.jsonschema2pojo.SchemaMapper mapper = new org.jsonschema2pojo.SchemaMapper(
     new io.github.wigbam.jsonschema2pojo.nested.NestedClassesRuleFactory(),
     new org.jsonschema2pojo.SchemaGenerator());
 mapper.generate(model, "Order", "example.generated",
-    java.nio.file.Path.of("Order.json").toUri().toURL());
+    java.nio.file.Paths.get("Order.json").toUri().toURL());
 model.build(java.nio.file.Files.createDirectories(
-    java.nio.file.Path.of("generated")).toFile());
+    java.nio.file.Paths.get("generated")).toFile());
 ```
 
 See [standalone consumer verification](scripts/test-standalone.sh).
