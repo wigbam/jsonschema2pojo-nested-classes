@@ -28,7 +28,7 @@ jobs:
       - name: Maven consumer
         if: matrix.consumer == 'maven'
         run: mvn -B -ntp -f consumer-tests/maven/pom.xml "-Dextension.version=$EXTENSION_VERSION" clean verify
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         if: matrix.consumer == 'gradle'
         with:
           gradle-version: '8.14.3'
