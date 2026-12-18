@@ -25,3 +25,13 @@ The installed thin JAR has passed Maven, Gradle 8.14.3, CLI and Java API generat
 ## Upstream parity
 
 `NestedObjectRule` copies the body of upstream `ObjectRule`. Parity tests generate the same object schema as an upstream top-level class and as a nested class and require equivalent class bodies after normalizing nesting-specific qualifications and serialVersionUID, so changing the upstream baseline reveals drift. These are targeted integration tests, not exhaustive backward-compatibility guarantees. See consumer-tests/README.md.
+
+## Known limitations
+
+- Root arrays and definitions-only documents have no enclosing object, so their object schemas are generated as top-level classes; no synthetic wrapper class is created.
+- A reference into another document can cause that document's root class to be generated so that the referenced fragment has an owner.
+- Non-pointer reference paths (for example `#definitions.address` with custom `refFragmentPathDelimiters`) use a compatibility fallback: their class nests in the referring class when that class belongs to the same document, otherwise in the document's root class, rather than in their lexical owner.
+- Schemas with an explicit `javaType` or `existingJavaType` keep their upstream meaning and are never nested.
+- References whose JSON pointer contains percent-encoded characters (such as `%20`) fail with `Path not present`, as they do in upstream jsonschema2pojo.
+- Android Parcelable output, malformed reference cycles and many combinations of specialised upstream settings are not exhaustively verified.
+- With Maven, jsonschema2pojo 1.3.0 is not supported because its own Maven plugin fails; versions before 1.2.2 are untested.
