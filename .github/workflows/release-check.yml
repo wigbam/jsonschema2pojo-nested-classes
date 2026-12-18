@@ -43,7 +43,7 @@ jobs:
         run: mvn -B -ntp -Prelease "-Dgpg.keyname=$GPG_FINGERPRINT" clean install
       - name: Verify signed Maven Central bundle
         run: python scripts/build-central-bundle.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dry-run-bundle-NOT-FOR-PUBLICATION
           path: target/central-bundle.zip
