@@ -524,7 +524,7 @@ class NestedGenerationTest {
         var model = new JCodeModel();
         generate(mapper(), model, "Root", """
           {"type":"object","properties":{"properties":{"type":"object","properties":{
-           "items":{"type":"object","properties":{"additionalProperties":{"type":"object","properties":{
+           "items":{"type":"object","additionalProperties":false,"properties":{"additionalProperties":{"type":"object","properties":{
            "value":{"type":"string"}}}}}}}}}
           """);
         try (var loader = compile(model)) {
