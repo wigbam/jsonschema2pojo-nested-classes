@@ -127,18 +127,12 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
 
     private boolean isArrayRoot(JsonNode node) {
         return !node.has("$ref") && !node.has("existingJavaType")
-                && ("array".equals(node.path("type").asText())
-                    || (node.path("type").isArray() && node.path("type").size() == 2
-                        && node.path("type").toString().contains("\"array\"")
-                        && node.path("type").toString().contains("\"null\"")));
+                && "array".equals(NestedTypeRule.getTypeName(node));
     }
 
     private boolean isObjectRoot(JsonNode node) {
         return !node.has("$ref") && !node.has("enum") && !node.has("existingJavaType")
-                && ("object".equals(node.path("type").asText()) || node.path("properties").size() > 0
-                    || (node.path("type").isArray() && node.path("type").size() == 2
-                        && node.path("type").toString().contains("\"object\"")
-                        && node.path("type").toString().contains("\"null\"")));
+                && ("object".equals(NestedTypeRule.getTypeName(node)) || node.path("properties").size() > 0);
     }
 
     private String nameFromRef(String ref) {

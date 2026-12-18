@@ -638,4 +638,87 @@ class NestedGenerationTest {
             pool.shutdownNow();
         }
     }
+
+    @Test void nestedPrimitiveBinaryAndExcludedFieldsPreserveObjectMethods() throws Exception {
+        var config = new DefaultGenerationConfig() {
+            @Override public boolean isIncludeGeneratedAnnotation() { return false; }
+            @Override public boolean isUsePrimitives() { return true; }
+            @Override public String[] getToStringExcludes() { return new String[]{"secret"}; }
+        };
+        var model = new JCodeModel();
+        generate(mapper(config), model, "Root", """
+          {"type":"object","properties":{"detail":{"type":"object","title":"Detail documentation",
+          "description":"Nested documentation","$comment":"Comment","javaInterfaces":["java.io.Serializable"],
+          "additionalProperties":false,"excludedFromEqualsAndHashCode":["secret"],
+          "properties":{
+            "longValue":{"type":"integer","existingJavaType":"long"},
+            "floatValue":{"type":"number","existingJavaType":"float"},
+            "doubleValue":{"type":"number"},
+            "flag":{"type":"boolean"},
+            "count":{"type":"integer"},
+            "byteValue":{"type":"integer","existingJavaType":"byte"},
+            "binary":{"type":"string","media":{"binaryEncoding":"base64"}},
+            "secret":{"type":"string"},
+            "ignored":{"type":"string","excludedFromEqualsAndHashCode":true}
+          }}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> detail = nested(loader.loadClass("example.Root"), "Detail");
+            assertTrue(java.io.Serializable.class.isAssignableFrom(detail));
+            var jackson = new ObjectMapper();
+            Object first = jackson.readValue("{\"longValue\":5,\"floatValue\":1.5,\"doubleValue\":2.5,\"flag\":true,\"count\":3,\"byteValue\":7,\"binary\":\"AQI=\",\"secret\":\"one\",\"ignored\":\"one\"}", detail);
+            Object second = jackson.readValue("{\"longValue\":5,\"floatValue\":1.5,\"doubleValue\":2.5,\"flag\":true,\"count\":3,\"byteValue\":7,\"binary\":\"AQI=\",\"secret\":\"two\",\"ignored\":\"two\"}", detail);
+            assertEquals(first, second);
+            assertEquals(first.hashCode(), second.hashCode());
+            assertArrayEquals(new byte[]{1,2}, (byte[]) detail.getMethod("getBinary").invoke(first));
+            assertFalse(first.toString().contains("secret="));
+            assertTrue(first.toString().contains("binary={1,2}"));
+        }
+    }
+
+    @Test void finalJavaSuperclassIsReusedWithoutNestedClass() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{"detail":{"type":"object","extendsJavaClass":"java.lang.String"}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            assertEquals(String.class, root.getMethod("getDetail").getReturnType());
+            assertThrows(ClassNotFoundException.class, () -> loader.loadClass("example.Root$Detail"));
+        }
+    }
+
+    @Test void inlineInheritanceUsesSeparateSiblingBase() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{"child":{"type":"object",
+          "extends":{"type":"object","properties":{"id":{"type":"string"}}},
+          "properties":{"count":{"type":"integer"}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> child = nested(root, "Child");
+            assertEquals(nested(root, "ChildParent"), child.getSuperclass());
+            assertEquals(String.class, child.getMethod("getId").getReturnType());
+            assertEquals(Integer.class, child.getMethod("getCount").getReturnType());
+        }
+    }
+
+    @Test void annotationAndDisabledObjectMethods() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(new DefaultGenerationConfig() {
+            @Override public boolean isIncludeGeneratedAnnotation() { return true; }
+            @Override public String getTargetVersion() { return "17"; }
+            @Override public boolean isIncludeHashcodeAndEquals() { return false; }
+            @Override public boolean isIncludeToString() { return false; }
+        }), model, "Root", """
+          {"type":"object","properties":{"detail":{"type":"object","properties":{"label":{"type":"string"}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> detail = nested(loader.loadClass("example.Root"), "Detail");
+            assertEquals(Object.class, detail.getMethod("toString").getDeclaringClass());
+            assertEquals(Object.class, detail.getMethod("equals", Object.class).getDeclaringClass());
+            assertTrue(Files.readString(temp.resolve("src/example/Root.java")).contains("@Generated"));
+        }
+    }
 }

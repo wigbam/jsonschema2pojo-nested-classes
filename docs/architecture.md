@@ -9,3 +9,7 @@ For standard JSON pointers, recover object ownership from the nearest generated 
 ## Test scope
 
 Focused rule-level tests complement generated-source compilation and runtime tests. Independent factory instances, each with its own SchemaStore and code model, may run concurrently; sharing a single mutable generation session across threads is not promised. Forward references through an array property should establish the array item using normal singularization before resolving a descendant. CI reports aggregate line, branch and instruction coverage.
+
+## Coverage policy
+
+Maven verify enforces aggregate JaCoCo coverage of at least 80% lines and 63% branches, based on the first measured baseline (80.15% and 63.79%). This is a minimum regression gate, not a claim that the long-term 90%/85% target is met. Raise it when broader tests have been verified. Android Parcelable output, malformed reference cycles and specialized configuration combinations remain outside the verified scope.

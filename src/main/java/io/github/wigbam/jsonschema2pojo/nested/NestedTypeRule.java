@@ -91,16 +91,15 @@ final class NestedTypeRule implements Rule<JClassContainer, JType> {
       return ruleFactory.upstreamTypeRule().apply(nodeName, node, parent, jClassContainer.getPackage(), schema);
     }
 
-    if (!node.has("javaType") && !node.has("existingJavaType") && node.has("format")) {
+    // Only object/array dispatch reaches here; scalar media handling stays upstream.
+    if (!node.has("javaType") && node.has("format")) {
       type = ruleFactory.getFormatRule().apply(nodeName, node.get("format"), node, type, schema);
-    } else if (!node.has("javaType") && !node.has("existingJavaType") && propertyTypeName.equals("string") && node.has("media")) {
-      type = ruleFactory.getMediaRule().apply(nodeName, node.get("media"), node, type, schema);
     }
 
     return type;
   }
 
-  private String getTypeName(JsonNode node) {
+  static String getTypeName(JsonNode node) {
     if (node.has("type")) {
       final JsonNode typeNode = node.get("type");
       if (typeNode.isArray() && typeNode.size() > 0) {
