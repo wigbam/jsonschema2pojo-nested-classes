@@ -13,8 +13,11 @@
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.11.4</version><scope>test</scope></dependency>
   </dependencies>
   <build><plugins>
+    <plugin><artifactId>maven-clean-plugin</artifactId><version>3.5.0</version></plugin>
+    <plugin><artifactId>maven-resources-plugin</artifactId><version>3.5.0</version></plugin>
     <plugin><artifactId>maven-compiler-plugin</artifactId><version>3.16.0</version></plugin>
     <plugin><artifactId>maven-surefire-plugin</artifactId><version>3.7.0</version></plugin>
+    <plugin><artifactId>maven-jar-plugin</artifactId><version>3.5.1</version></plugin>
     <plugin>
       <groupId>org.jsonschema2pojo</groupId><artifactId>jsonschema2pojo-maven-plugin</artifactId><version>${upstream.version}</version>
       <dependencies><dependency><groupId>io.github.wigbam</groupId><artifactId>jsonschema2pojo-nested-classes</artifactId><version>${extension.version}</version></dependency></dependencies>
