@@ -519,4 +519,19 @@ class NestedGenerationTest {
         second.build(b.toFile());
         assertEquals(Files.readString(a.resolve("example/Root.java")), Files.readString(b.resolve("example/Root.java")));
     }
+
+    @Test void schemaKeywordsUsedAsPropertyNamesDoNotChangeOwnership() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{"properties":{"type":"object","properties":{
+           "items":{"type":"object","properties":{"additionalProperties":{"type":"object","properties":{
+           "value":{"type":"string"}}}}}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> properties = nested(loader.loadClass("example.Root"), "Properties");
+            Class<?> items = nested(properties, "Items");
+            Class<?> additionalProperties = nested(items, "AdditionalProperties");
+            assertEquals(String.class, additionalProperties.getMethod("getValue").getReturnType());
+        }
+    }
 }

@@ -36,24 +36,24 @@ public final class NestedClassesRuleFactory extends RuleFactory {
         if (schema == null || schema.getId() == null) return ancestors;
         String fragment = schema.getId().getFragment();
         if (fragment == null || !fragment.startsWith("/")) return ancestors;
-        String path = fragment;
         Schema document = schema.getGrandParent();
-        while (!path.isEmpty()) {
-            int slash = path.lastIndexOf('/');
-            String token = path.substring(slash + 1);
-            String prefix = path.substring(0, slash);
-            if (token.equals("items") || token.equals("additionalProperties") || token.equals("extends")) {
-                path = prefix;
-            } else {
-                int previous = prefix.lastIndexOf('/');
-                if (previous < 0) break;
-                String keyword = prefix.substring(previous + 1);
-                if (!keyword.equals("properties") && !keyword.equals("definitions")
-                        && !keyword.equals("$defs") && !keyword.equals("patternProperties")) break;
-                path = prefix.substring(0, previous);
+        String[] tokens = fragment.substring(1).split("/", -1);
+        StringBuilder path = new StringBuilder();
+        // Parse the pointer from the root, consuming property/definition names
+        // as data even when they happen to equal a schema keyword.
+        for (int i = 0; i < tokens.length; i++) {
+            String keyword = tokens[i];
+            path.append('/').append(keyword);
+            switch (keyword) {
+                case "properties", "definitions", "$defs", "patternProperties" -> {
+                    if (++i >= tokens.length) return new ArrayList<>();
+                    path.append('/').append(tokens[i]);
+                }
+                case "items", "additionalProperties", "extends" -> { }
+                default -> { return new ArrayList<>(); }
             }
-            if (!path.isEmpty()) {
-                ancestors.add(getSchemaStore().create(document, "#" + path,
+            if (i < tokens.length - 1) {
+                ancestors.add(0, getSchemaStore().create(document, "#" + path,
                         getGenerationConfig().getRefFragmentPathDelimiters()));
             }
         }
