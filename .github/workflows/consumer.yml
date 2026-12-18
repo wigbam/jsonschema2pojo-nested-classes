@@ -1,0 +1,38 @@
+name: Consumer integration
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  consumer:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        consumer: [maven, gradle, standalone]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Install extension into local Maven repository
+        run: mvn -B -ntp clean install
+      - name: Check extension packaging
+        run: python scripts/check-jar.py target/jsonschema2pojo-nested-classes-0.1.0-SNAPSHOT.jar
+      - name: Maven consumer
+        if: matrix.consumer == 'maven'
+        run: mvn -B -ntp -f consumer-tests/maven/pom.xml clean verify
+      - uses: gradle/actions/setup-gradle@v4
+        if: matrix.consumer == 'gradle'
+        with:
+          gradle-version: '8.14.3'
+      - name: Gradle consumer
+        if: matrix.consumer == 'gradle'
+        run: gradle --no-daemon -p consumer-tests/gradle clean test
+      - name: CLI and Java API consumers
+        if: matrix.consumer == 'standalone'
+        run: bash scripts/test-standalone.sh

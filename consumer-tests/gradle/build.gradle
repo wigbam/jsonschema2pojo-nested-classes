@@ -1,0 +1,36 @@
+buildscript {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath "org.jsonschema2pojo:jsonschema2pojo-gradle-plugin:${project.findProperty('upstreamVersion') ?: '1.3.3'}"
+        classpath "io.github.wigbam:jsonschema2pojo-nested-classes:${project.findProperty('extensionVersion') ?: '0.1.0-SNAPSHOT'}"
+    }
+}
+
+apply plugin: 'java'
+apply plugin: 'org.jsonschema2pojo'
+
+repositories { mavenCentral() }
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+dependencies {
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.21.0'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+}
+
+jsonSchema2Pojo {
+    source = files('../shared/schema')
+    targetPackage = 'example.generated'
+    customRuleFactory = 'io.github.wigbam.jsonschema2pojo.nested.NestedClassesRuleFactory'
+    includeGeneratedAnnotation = false
+}
+
+sourceSets.test.java.srcDir('../maven/src/test/java')
+test { useJUnitPlatform() }
