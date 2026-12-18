@@ -16,11 +16,11 @@ Focused rule-level tests complement generated-source compilation and runtime tes
 
 ## Coverage policy
 
-Maven verify enforces aggregate JaCoCo coverage of at least 90% lines and 80% branches. The measured baseline after 53 tests is 94.24% lines and 81.51% branches on Linux. The longer-term branch target of 85% remains open. Android Parcelable output, malformed reference cycles and specialized configuration combinations remain outside the verified scope.
+Maven verify enforces aggregate JaCoCo coverage of at least 90% lines and 80% branches. The measured baseline after 58 tests is 94.33% lines and 81.09% branches on Linux Java 17. The longer-term branch target of 85% remains open. Android Parcelable output, malformed reference cycles and specialized configuration combinations remain outside the verified scope.
 
 ## Verified consumer interfaces
 
-The installed thin JAR has passed Maven, Gradle 8.14.3, CLI and Java API generation/compilation/runtime probes with upstream 1.3.3. The Maven consumer test using the same baseline-built binary also passes with upstream 1.2.2, 1.3.1 and 1.3.2. Upstream 1.3.0's Maven plugin fails independently of this extension.
+The installed thin JAR has passed Maven, Gradle 8.14.3, CLI and Java API generation/compilation/runtime probes with upstream 1.3.3. The Maven consumer test using the same baseline-built binary also passes with upstream 1.2.2, 1.3.1 and 1.3.2. The full regression suite also passes when compiled and run against each of those four upstream versions. Upstream 1.3.0's Maven plugin fails independently of this extension.
 
 ## Upstream parity
 
