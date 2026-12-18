@@ -5,7 +5,14 @@
 
 An independent custom RuleFactory extension for [jsonschema2pojo](https://github.com/joelittlejohn/jsonschema2pojo). Generates public static nested classes for object subschemas while retaining the upstream generator for other types. Based on [PR #1380](https://github.com/joelittlejohn/jsonschema2pojo/pull/1380).
 
-**Version:** 1.0.0 (first release; publication pending until the Central deployment is published). Java 17+ is required for the generator. Baseline upstream 1.3.3; Maven consumer smoke test also passed with 1.3.2. See [architecture and limitations](docs/architecture.md).
+**Version:** 1.0.0. See [architecture and limitations](docs/architecture.md).
+
+## Compatibility
+
+- **Java 17 or later** is required to run the generator (Maven, Gradle or CLI). The generated code has no dependency on this extension.
+- **jsonschema2pojo:** built against 1.3.3. CI runs the Maven consumer test with 1.2.2, 1.3.1, 1.3.2 and 1.3.3.
+- **jsonschema2pojo 1.3.0** is not supported with Maven: its Maven plugin fails on its own (`NoClassDefFoundError: org/codehaus/plexus/util/DirectoryScanner`), with or without this extension. Use 1.3.1 or later.
+- Versions before 1.2.2 are untested.
 
 ## Example
 
@@ -39,15 +46,15 @@ public class Order {
 
 ## Installation
 
-Until version 1.0.0 is available in Maven Central, build and install locally:
+The extension is published to Maven Central as `io.github.wigbam:jsonschema2pojo-nested-classes:1.0.0`. Add it to the classpath of the jsonschema2pojo generator (not your application) and select the custom rule factory; no upstream configuration flag is required.
+
+To build and install it locally instead:
 
 ```sh
 git clone https://github.com/wigbam/jsonschema2pojo-nested-classes.git
 cd jsonschema2pojo-nested-classes
 mvn clean install
 ```
-
-Coordinates: `io.github.wigbam:jsonschema2pojo-nested-classes:1.0.0`. Selecting the custom rule factory enables nesting; no upstream configuration flag is required.
 
 ## Maven
 
@@ -135,6 +142,8 @@ See [standalone consumer verification](scripts/test-standalone.sh).
 - Object document roots remain top-level; ordinary inline object schemas nest in their lexical owner.
 - Shared definitions belong to the document class rather than the first referencing property.
 - Explicit `javaType` and `existingJavaType` keep their upstream meaning.
+- Nested class and enum names are unique within their enclosing class, ignoring case (`Outer$Name.class` files share a directory), so `theURL` and `theUrl` become `TheURL` and `TheUrl__1`.
+- `NestedClassesRuleFactory` can be subclassed to combine nesting with other customisations. Overriding `getSchemaRule()`, `getTypeRule()` or `getEnumRule()` without delegating to it disables nesting for those schemas.
 - Root arrays and definitions-only documents do not receive artificial wrapper classes.
 - An external fragment may cause generation of its containing object document.
 - Legacy non-pointer reference paths retain a compatibility fallback. Android Parcelable, malformed reference cycles and all specialised upstream settings are not exhaustively verified.
@@ -145,6 +154,6 @@ See [standalone consumer verification](scripts/test-standalone.sh).
 mvn clean verify
 ```
 
-CI exercises 50 tests, generated Java compilation and runtime behavior, JDK 17/21/25, Linux/Windows/macOS, four actual consumer interfaces, and mandatory JaCoCo coverage of 90% lines and 80% branches. For release procedure see [release documentation](docs/release.md).
+CI exercises 53 tests, generated Java compilation and runtime behavior, JDK 17/21/25, Linux/Windows/macOS, four actual consumer interfaces, and mandatory JaCoCo coverage of 90% lines and 80% branches. For release procedure see [release documentation](docs/release.md).
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

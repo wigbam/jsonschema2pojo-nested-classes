@@ -1,3 +1,19 @@
+/**
+ * Copyright © 2026 wigbam
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package io.github.wigbam.jsonschema2pojo.nested;
 
 import java.util.ArrayList;
@@ -13,15 +29,50 @@ import org.jsonschema2pojo.SchemaStore;
 import org.jsonschema2pojo.rules.Rule;
 import org.jsonschema2pojo.rules.RuleFactory;
 
-/** Generates inline objects as public static nested classes. */
-public final class NestedClassesRuleFactory extends RuleFactory {
+/**
+ * A jsonschema2pojo {@link RuleFactory} that generates inline object subschemas as
+ * {@code public static} nested classes of the class that lexically encloses them,
+ * instead of as top-level classes.
+ * <p>
+ * Select it with the {@code customRuleFactory} setting of the Maven or Gradle plugin,
+ * the {@code --custom-rule-factory} CLI option, or pass an instance to
+ * {@link org.jsonschema2pojo.SchemaMapper}. Document roots, schemas with an explicit
+ * {@code javaType} or {@code existingJavaType}, and all non-object types keep their
+ * upstream behaviour.
+ * <p>
+ * The class may be extended to combine nesting with other customisations. Subclasses
+ * that override {@link #getSchemaRule()}, {@link #getTypeRule()} or
+ * {@link #getEnumRule()} without delegating to this class disable nesting for the
+ * schemas those rules handle.
+ */
+public class NestedClassesRuleFactory extends RuleFactory {
+
+    /**
+     * Creates a factory with upstream defaults: {@link org.jsonschema2pojo.DefaultGenerationConfig},
+     * the Jackson 2 annotator and a new {@link SchemaStore}. The jsonschema2pojo build
+     * plugins use this constructor and then apply their own configuration.
+     */
     public NestedClassesRuleFactory() { super(); }
+
+    /**
+     * Creates a factory with explicit settings, for direct use with
+     * {@link org.jsonschema2pojo.SchemaMapper}.
+     *
+     * @param config the generation configuration
+     * @param annotator the annotator that adds JSON library annotations to generated types
+     * @param schemaStore the store that resolves and caches schemas for one generation session
+     */
     public NestedClassesRuleFactory(GenerationConfig config, Annotator annotator, SchemaStore schemaStore) {
         super(config, annotator, schemaStore);
     }
+
+    /** {@inheritDoc} Places referenced and inline schemas in their lexical owner. */
     @Override public Rule<JClassContainer, JType> getSchemaRule() { return new NestedSchemaRule(this); }
+
+    /** {@inheritDoc} Generates inline object schemas as static nested classes. */
     @Override public Rule<JClassContainer, JType> getTypeRule() { return new NestedTypeRule(this); }
 
+    /** {@inheritDoc} Avoids enum names that clash with the enclosing or sibling classes. */
     @Override public Rule<JClassContainer, JType> getEnumRule() { return new NestedEnumRule(this); }
 
     Rule<JClassContainer, JType> upstreamTypeRule() { return super.getTypeRule(); }

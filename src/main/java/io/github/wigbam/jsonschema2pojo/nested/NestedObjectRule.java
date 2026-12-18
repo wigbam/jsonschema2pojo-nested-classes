@@ -29,7 +29,6 @@ import java.util.Map;
 import java.util.Set;
 
 import org.jsonschema2pojo.Schema;
-import org.jsonschema2pojo.exception.ClassAlreadyExistsException;
 import org.jsonschema2pojo.util.AnnotationHelper;
 import org.jsonschema2pojo.util.ParcelableHelper;
 import org.jsonschema2pojo.util.ReflectionHelper;
@@ -88,12 +87,7 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
             return superType;
         }
 
-        JDefinedClass jclass;
-        try {
-            jclass = createClass(nodeName, node, container);
-        } catch (ClassAlreadyExistsException e) {
-            return e.getExistingClass();
-        }
+        JDefinedClass jclass = createClass(nodeName, node, container);
 
         jclass._extends((JClass) superType);
 
@@ -188,12 +182,8 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
      * @param container
      *            the enclosing class
      * @return a reference to a newly created class
-     * @throws ClassAlreadyExistsException
-     *             if the given arguments cause an attempt to create a class
-     *             that already exists, either on the classpath or in the
-     *             current map of classes to be generated.
      */
-    private JDefinedClass createClass(String nodeName, JsonNode node, JClassContainer container) throws ClassAlreadyExistsException {
+    private JDefinedClass createClass(String nodeName, JsonNode node, JClassContainer container) {
 
         String name = ruleFactory.getNameHelper().getClassName(nodeName, node, container.getPackage());
         while (nameTaken(container, name)) {
@@ -206,18 +196,30 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
             ruleFactory.getAnnotator().propertyInclusion(type, node);
             return type;
         } catch (JClassAlreadyExistsException e) {
-            throw new ClassAlreadyExistsException(e.getExistingClass());
+            // nameTaken() already reserved this name, so reaching here is a bug.
+            // Never reuse the existing class: it was generated from a different schema.
+            throw new IllegalStateException("Nested class name " + name + " collides with "
+                    + e.getExistingClass().fullName() + " in " + describe(container), e);
         }
     }
 
-    private boolean nameTaken(JClassContainer container, String name) {
+    private static String describe(JClassContainer container) {
+        return container instanceof JDefinedClass ? ((JDefinedClass) container).fullName() : container.toString();
+    }
+
+    /**
+     * Nested class files share their owner's directory ({@code Outer$Name.class}),
+     * so names are compared case-insensitively, as codemodel itself does, to stay
+     * safe on case-insensitive file systems.
+     */
+    static boolean nameTaken(JClassContainer container, String name) {
         for (JClass current = container instanceof JDefinedClass ? (JDefinedClass) container : null;
              current != null; current = current.outer()) {
-            if (current.name().equals(name)) return true;
+            if (current.name().equalsIgnoreCase(name)) return true;
         }
         Iterator<JDefinedClass> classes = container.classes();
         while (classes.hasNext()) {
-            if (classes.next().name().equals(name)) return true;
+            if (classes.next().name().equalsIgnoreCase(name)) return true;
         }
         return false;
     }

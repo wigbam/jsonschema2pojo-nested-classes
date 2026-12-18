@@ -42,7 +42,7 @@ class NestedGenerationTest {
     private URLClassLoader compile(JCodeModel model) throws Exception {
         Path src = Files.createDirectories(temp.resolve("src"));
         Path classes = Files.createDirectories(temp.resolve("classes"));
-        model.build(src.toFile());
+        model.build(src.toFile(), (java.io.PrintStream) null);
         List<String> args = new ArrayList<>(List.of("-classpath", System.getProperty("java.class.path"), "-d", classes.toString()));
         try (var files = Files.walk(src)) {
             files.filter(p -> p.toString().endsWith(".java")).sorted().map(Path::toString).forEach(args::add);
@@ -515,8 +515,8 @@ class NestedGenerationTest {
         generate(mapper(), second, "Root", json);
         var a = Files.createDirectories(temp.resolve("first"));
         var b = Files.createDirectories(temp.resolve("second"));
-        first.build(a.toFile());
-        second.build(b.toFile());
+        first.build(a.toFile(), (java.io.PrintStream) null);
+        second.build(b.toFile(), (java.io.PrintStream) null);
         assertEquals(Files.readString(a.resolve("example/Root.java")), Files.readString(b.resolve("example/Root.java")));
     }
 
@@ -627,7 +627,7 @@ class NestedGenerationTest {
                 tasks.add(() -> {
                     var model = new JCodeModel();
                     mapper().generate(model, "Root", "example", input.toUri().toURL());
-                    model.build(output.toFile());
+                    model.build(output.toFile(), (java.io.PrintStream) null);
                     return Files.readString(output.resolve("example/Root.java"));
                 });
             }
@@ -720,5 +720,114 @@ class NestedGenerationTest {
             assertEquals(Object.class, detail.getMethod("equals", Object.class).getDeclaringClass());
             assertTrue(Files.readString(temp.resolve("src/example/Root.java")).contains("@Generated"));
         }
+    }
+
+    @Test void namesDifferingOnlyByCaseGetDistinctNestedClasses() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{
+          "theURL":{"type":"object","properties":{"a":{"type":"string"}}},
+          "theUrl":{"type":"object","properties":{"b":{"type":"string"}}}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> upper = root.getMethod("getTheURL").getReturnType();
+            Class<?> mixed = root.getMethod("getTheUrl").getReturnType();
+            assertNotEquals(upper, mixed, "properties from different schemas must not share a class");
+            assertNotEquals(upper.getSimpleName().toLowerCase(), mixed.getSimpleName().toLowerCase(),
+                    "nested class files must not clash on case-insensitive file systems");
+            assertSame(upper, nested(root, upper.getSimpleName()));
+            assertSame(mixed, nested(root, mixed.getSimpleName()));
+            assertEquals(String.class, upper.getMethod("getA").getReturnType());
+            assertEquals(String.class, mixed.getMethod("getB").getReturnType());
+        }
+    }
+
+    @Test void enumNameDifferingOnlyByCaseFromNestedClassIsRenamed() throws Exception {
+        var model = new JCodeModel();
+        generate(mapper(), model, "Root", """
+          {"type":"object","properties":{
+          "theURL":{"type":"object","properties":{"a":{"type":"string"}}},
+          "theUrl":{"type":"string","enum":["x","y"]}}}
+          """);
+        try (var loader = compile(model)) {
+            Class<?> root = loader.loadClass("example.Root");
+            Class<?> type = root.getMethod("getTheURL").getReturnType();
+            Class<?> enumType = root.getMethod("getTheUrl").getReturnType();
+            assertTrue(enumType.isEnum());
+            assertSame(root, enumType.getDeclaringClass());
+            assertNotEquals(type.getSimpleName().toLowerCase(), enumType.getSimpleName().toLowerCase());
+        }
+    }
+
+    /**
+     * NestedObjectRule copies the upstream ObjectRule body (toString, equals, hashCode,
+     * constructors, builders...). Generating the same object schema both ways and
+     * comparing the class bodies detects drift when the upstream baseline changes.
+     */
+    @Test void nestedClassBodyMatchesUpstreamTopLevelClass() throws Exception {
+        var config = new DefaultGenerationConfig() {
+            @Override public boolean isIncludeGeneratedAnnotation() { return false; }
+            @Override public boolean isIncludeConstructors() { return true; }
+            @Override public boolean isIncludeAllPropertiesConstructor() { return true; }
+            @Override public boolean isGenerateBuilders() { return true; }
+            @Override public boolean isSerializable() { return true; }
+            @Override public boolean isIncludeJsr303Annotations() { return true; }
+            @Override public boolean isIncludeDynamicAccessors() { return true; }
+        };
+        String address = """
+          {"type":"object","description":"Postal address","required":["city"],
+          "excludedFromEqualsAndHashCode":["note"],
+          "properties":{"city":{"type":"string"},"zip":{"type":"integer"},"lat":{"type":"number"},
+          "active":{"type":"boolean"},"note":{"type":"string"},
+          "tags":{"type":"array","uniqueItems":true,"items":{"type":"string"}}}}
+          """;
+        var upstreamModel = new JCodeModel();
+        var upstream = new SchemaMapper(new org.jsonschema2pojo.rules.RuleFactory(config,
+                new Jackson2Annotator(config), new SchemaStore()), new SchemaGenerator());
+        Path upstreamInput = temp.resolve("Address.json");
+        Files.writeString(upstreamInput, address);
+        upstream.generate(upstreamModel, "Address", "example", upstreamInput.toUri().toURL());
+
+        var nestedModel = new JCodeModel();
+        generate(mapper(config), nestedModel, "Root",
+                "{\"type\":\"object\",\"properties\":{\"address\":" + address + "}}");
+
+        Path up = Files.createDirectories(temp.resolve("parity-upstream"));
+        Path ne = Files.createDirectories(temp.resolve("parity-nested"));
+        upstreamModel.build(up.toFile(), (java.io.PrintStream) null);
+        nestedModel.build(ne.toFile(), (java.io.PrintStream) null);
+
+        List<String> expected = classBody(Files.readString(up.resolve("example/Address.java")), "public class Address");
+        List<String> actual = classBody(Files.readString(ne.resolve("example/Root.java")), "public static class Address")
+                .stream().map(l -> l.replace("Root.Address", "Address")).toList();
+        actual = new ArrayList<>(actual);
+        actual.set(0, actual.get(0).replace("public static class", "public class"));
+        assertEquals(expected, actual);
+    }
+
+    /** Trimmed, non-blank lines from the class declaration line to its closing brace. */
+    private static List<String> classBody(String source, String declaration) {
+        List<String> lines = source.lines().toList();
+        int start = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).trim().startsWith(declaration)) { start = i; break; }
+        }
+        assertTrue(start >= 0, "declaration not found: " + declaration);
+        List<String> body = new ArrayList<>();
+        int depth = 0;
+        boolean opened = false;
+        for (int i = start; i < lines.size(); i++) {
+            String line = lines.get(i).trim();
+            // serialVersionUID is derived from the class name, so it legitimately differs.
+            if (line.startsWith("private final static long serialVersionUID")) line = "serialVersionUID";
+            if (!line.isEmpty()) body.add(line);
+            for (char c : line.toCharArray()) {
+                if (c == '{') { depth++; opened = true; }
+                if (c == '}') depth--;
+            }
+            if (opened && depth == 0) break;
+        }
+        return body;
     }
 }

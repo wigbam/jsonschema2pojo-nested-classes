@@ -25,7 +25,6 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
-import org.apache.commons.lang3.Strings;
 import org.jsonschema2pojo.Jsonschema2Pojo;
 import org.jsonschema2pojo.Schema;
 
@@ -142,7 +141,7 @@ final class NestedSchemaRule implements Rule<JClassContainer, JType> {
         }
 
         String nameFromRef;
-        if (!Strings.CS.contains(ref, "#")) {
+        if (!ref.contains("#")) {
             nameFromRef = Jsonschema2Pojo.getNodeName(ref, ruleFactory.getGenerationConfig());
         } else {
             String[] nameParts = split(ref, "/\\#");
