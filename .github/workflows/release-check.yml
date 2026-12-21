@@ -22,6 +22,8 @@ jobs:
           server-id: central
           server-username: CENTRAL_USERNAME
           server-password: CENTRAL_PASSWORD
+      - name: Test release CI orchestration
+        run: python scripts/test-release-ci.py
       - name: Exercise Maven Release Plugin without pushing
         shell: bash
         run: |

@@ -250,5 +250,18 @@ jobs:
             git push --force-with-lease="refs/heads/main:$current" origin HEAD:refs/heads/main
           fi
           grep -q "^## $VERSION - " CHANGELOG.md
-          python scripts/release-ci.py dispatch --sha "$(git rev-parse HEAD)" --branch main
           echo "Published v$VERSION; main is $NEXT_VERSION" >> "$GITHUB_STEP_SUMMARY"
+      - name: Trigger independent development CI (no waiting)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if python scripts/release-ci.py dispatch-only --sha "$(git rev-parse HEAD)" --branch main; then
+            echo "Development CI dispatched independently; its results do not affect the completed release." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Some development CI workflows could not be dispatched. Run missing workflows manually."
+            echo "Development CI dispatch incomplete; check Actions and dispatch missing workflows manually. The release is complete." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

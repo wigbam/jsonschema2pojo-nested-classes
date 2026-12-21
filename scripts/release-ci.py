@@ -31,11 +31,23 @@ def latest_green(repo, sha, branch):
         print(f"{workflow}: {candidates[0]['html_url']}", flush=True)
 
 
+def dispatch_only(repo, sha, branch):
+    """Submit every workflow without polling its status or conclusion."""
+    failures = []
+    for workflow in WORKFLOWS:
+        try:
+            gh("workflow", "run", workflow, "--repo", repo, "--ref", branch)
+            print(f"Dispatched {workflow} on {branch} (requested {sha})", flush=True)
+        except subprocess.CalledProcessError:
+            failures.append(workflow)
+            print(f"Failed to dispatch {workflow} on {branch}", flush=True)
+    if failures:
+        raise RuntimeError("Workflow dispatch failed: " + ", ".join(failures))
+
+
 def dispatch_and_wait(repo, sha, branch, timeout):
     previous = {w: {r["id"] for r in runs(repo, w, sha, branch)} for w in WORKFLOWS}
-    for workflow in WORKFLOWS:
-        gh("workflow", "run", workflow, "--repo", repo, "--ref", branch)
-        print(f"Dispatched {workflow} on {branch} ({sha})", flush=True)
+    dispatch_only(repo, sha, branch)
     deadline = time.monotonic() + timeout
     completed = set()
     observed = {}
@@ -65,7 +77,7 @@ def dispatch_and_wait(repo, sha, branch, timeout):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["check", "dispatch"])
+    parser.add_argument("command", choices=["check", "dispatch", "dispatch-only"])
     parser.add_argument("--sha", required=True)
     parser.add_argument("--branch", required=True)
     parser.add_argument("--timeout", type=int, default=5400)
@@ -73,6 +85,8 @@ def main():
     repo = os.environ["GITHUB_REPOSITORY"]
     if args.command == "check":
         latest_green(repo, args.sha, args.branch)
+    elif args.command == "dispatch-only":
+        dispatch_only(repo, args.sha, args.branch)
     else:
         dispatch_and_wait(repo, args.sha, args.branch, args.timeout)
 
