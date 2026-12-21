@@ -2,7 +2,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.wigbam</groupId>
   <artifactId>jsonschema2pojo-nested-classes</artifactId>
-  <version>1.0.0-SNAPSHOT</version>
+  <version>1.1.0-SNAPSHOT</version>
   <name>jsonschema2pojo Nested Classes</name>
   <description>Static nested classes for jsonschema2pojo via a custom RuleFactory.</description>
   <url>https://github.com/wigbam/jsonschema2pojo-nested-classes</url>
@@ -18,7 +18,7 @@
     <!-- Publishing requires an explicit opt-in; normal deploy with the release profile only bundles. -->
     <central.skipUpload>true</central.skipUpload>
     <!-- Fixed timestamp for reproducible builds; update for each release. -->
-    <project.build.outputTimestamp>2026-12-21T00:00:00Z</project.build.outputTimestamp>
+    <project.build.outputTimestamp>2026-12-21T22:17:53Z</project.build.outputTimestamp>
   </properties>
   <dependencies>
     <dependency><groupId>org.jsonschema2pojo</groupId><artifactId>jsonschema2pojo-core</artifactId><version>${jsonschema2pojo.version}</version><scope>provided</scope></dependency>

@@ -1,6 +1,8 @@
 # Changelog
+n## Unreleased
 
-## Unreleased
+
+## 1.0.0 - 2026-12-21
 
 First public release, based on jsonschema2pojo PR #1380.
 
