@@ -6,7 +6,7 @@
 
 An independent custom RuleFactory extension for [jsonschema2pojo](https://github.com/joelittlejohn/jsonschema2pojo). Generates public static nested classes for object subschemas while retaining the upstream generator for other types. Based on [PR #1380](https://github.com/joelittlejohn/jsonschema2pojo/pull/1380).
 
-**Version:** 1.0.0. See [architecture and limitations](docs/architecture.md).
+**Checkout version:** 1.0.0-SNAPSHOT. See [architecture and limitations](docs/architecture.md).
 
 ## Compatibility
 
@@ -48,7 +48,9 @@ public class Order {
 
 ## Installation
 
-The extension uses the following Maven coordinates: `io.github.wigbam:jsonschema2pojo-nested-classes:1.0.0`. Add it to the classpath of the jsonschema2pojo generator (not your application) and select the custom rule factory; no upstream configuration flag is required.
+The extension uses the following Maven coordinates: `io.github.wigbam:jsonschema2pojo-nested-classes:1.0.0-SNAPSHOT`. Add it to the classpath of the jsonschema2pojo generator (not your application) and select the custom rule factory; no upstream configuration flag is required.
+
+The examples use the version of this checkout. For a SNAPSHOT checkout, build and install locally first; for published versions, use the Maven Central badge above and the corresponding release tag.
 
 ### Building from source
 
@@ -73,7 +75,7 @@ Add the extension to the generator plugin's dependencies, not your application's
     <dependency>
       <groupId>io.github.wigbam</groupId>
       <artifactId>jsonschema2pojo-nested-classes</artifactId>
-      <version>1.0.0</version>
+      <version>1.0.0-SNAPSHOT</version>
     </dependency>
   </dependencies>
   <configuration>
@@ -99,7 +101,7 @@ buildscript {
     }
     dependencies {
         classpath 'org.jsonschema2pojo:jsonschema2pojo-gradle-plugin:1.3.3'
-        classpath 'io.github.wigbam:jsonschema2pojo-nested-classes:1.0.0'
+        classpath 'io.github.wigbam:jsonschema2pojo-nested-classes:1.0.0-SNAPSHOT'
     }
 }
 apply plugin: 'java'

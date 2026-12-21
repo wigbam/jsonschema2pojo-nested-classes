@@ -4,7 +4,8 @@ Build and install the extension from the repository root using JDK 17 or later:
 
 ```sh
 mvn clean install
-python scripts/check-jar.py target/jsonschema2pojo-nested-classes-1.0.0.jar
+VERSION="$(python scripts/project-version.py)"
+python scripts/check-jar.py "target/jsonschema2pojo-nested-classes-$VERSION.jar"
 ```
 
 ## Default consumers (jsonschema2pojo 1.3.3, JDK 17+)
@@ -25,8 +26,9 @@ First build and install the same extension JAR with JDK 17 or later as above. Th
 java -version
 mvn -version
 mvn -f consumer-tests/maven/pom.xml -Dupstream.version=1.2.2 clean verify
-bash scripts/test-standalone.sh 1.0.0 1.2.2
-gradle --no-daemon -p consumer-tests/gradle -PextensionVersion=1.0.0 -PupstreamVersion=1.2.2 clean test
+VERSION="$(python scripts/project-version.py)"
+bash scripts/test-standalone.sh "$VERSION" 1.2.2
+gradle --no-daemon -p consumer-tests/gradle "-PextensionVersion=$VERSION" -PupstreamVersion=1.2.2 clean test
 ```
 
 The version override is required because the consumer defaults to upstream 1.3.3, which needs Java 17. The consumer Java sources are Java 8-compatible; Maven and Gradle select the compilation level according to the JDK running them.

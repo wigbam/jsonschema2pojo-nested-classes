@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-version="${1:-1.0.0}"
-upstream="${2:-1.3.3}"
 cd "$(dirname "$0")/.."
+version="${1:-$(python scripts/project-version.py)}"
+upstream="${2:-1.3.3}"
 base="$PWD"
 work="$base/consumer-tests/standalone"
 mkdir -p "$work/target"
