@@ -1,61 +1,70 @@
 # Release procedure
 
-**Development invariant:** main and pull requests targeting main always use a SNAPSHOT version. Stable versions exist only on isolated release commits, never merged into main. The root POM is the version authority; scripts/release-version.py synchronizes the POM, SCM tag, README, changelog and consumer defaults. CI rejects inconsistent metadata and non-SNAPSHOT main/PR builds. Configure the CI checks as required branch protection checks if enforcing this at merge time.
+The root POM is the single version authority. Main and PRs targeting main must always use a SNAPSHOT version with SCM tag HEAD. Configure CI as a required check in branch protection. Stable release commits are isolated from main and must never be merged into it.
 
-The Release to Maven Central workflow uses a signed repository-layout ZIP and the official Central Portal user-managed upload API. It does not publish automatically. There is deliberately no OSSRH staging configuration or direct automatic Maven deploy. See https://central.sonatype.org/publish/requirements/ and https://central.sonatype.org/publish/publish-portal-api/.
+We use the standard [Maven Release Plugin](https://maven.apache.org/maven-release/maven-release-plugin/), [Versions Maven Plugin](https://www.mojohaus.org/versions/versions-maven-plugin/) and [Sonatype Central Publishing Maven Plugin](https://central.sonatype.org/publish/publish-portal-maven/). Source, Javadoc, GPG and deploy plugins are pinned in the POM. Use Maven 3.9+ and JDK 17+ for development/release; production classes still target Java 8.
 
 ## Before staging
 
-- Confirm the five required workflows (CI, Consumer integration, Upstream compatibility, CodeQL, Release dry run) pass on the current main commit. Review security alerts.
-- Keep the desired release version on main as MAJOR.MINOR.PATCH-SNAPSHOT. Add the release notes under the Unreleased changelog heading. Do not remove the SNAPSHOT suffix, edit the SCM tag, or create a release tag by hand.
-- Repository Settings > Environments > maven-central: restrict deployments to main and configure required reviewers if available. The environment secrets are GPG_PRIVATE_KEY (ASCII-armored private key), GPG_PASSPHRASE, CENTRAL_USERNAME and CENTRAL_PASSWORD (Central Portal token credentials). Never expose them in source or logs. Publish and verify the corresponding public key on a supported key server. Keep an offline backup.
-- The workflow uses the GitHub Actions token with scoped contents:write and actions:write permissions for candidate/tag creation, explicit workflow dispatch and finalization. Repository/organization policies must allow these operations. The signing job does not persist Git credentials.
+- Ensure the current main SNAPSHOT matches the intended release version, with release notes under the Unreleased changelog heading.
+- Confirm the five required workflows (CI, Consumer integration, Upstream compatibility, CodeQL, Release dry run) pass on the exact main commit. Review open security alerts.
+- Keep the protected GitHub environment maven-central restricted to main, with the existing reviewer approval and environment secrets GPG_PRIVATE_KEY, GPG_PASSPHRASE, CENTRAL_USERNAME and CENTRAL_PASSWORD. Central credentials are user token credentials, not account passwords. Publish and verify the corresponding public signing key.
+- Repository policies must permit the workflow's scoped contents:write and actions:write permissions for refs and explicit workflow dispatch. Never disclose or commit secrets.
 
-## 1. Stage the release
+## 1. Prepare and stage
 
-On the main branch manually run **Release to Maven Central** (release.yml):
+Run **Release to Maven Central** (release.yml) from main:
 
-| Input | First release example |
+| Input | First release |
 | --- | --- |
 | operation | stage |
 | version | 1.0.0 |
-| next_version | leave empty |
-| stage_run_id | leave empty |
-| upload | true to stage in Central; false for signed bundle only |
+| next_version | 1.1.0-SNAPSHOT |
+| stage_run_id | empty |
+| upload | true to upload for manual validation/publication; false to generate a signed bundle only |
 
-The workflow:
+Approve the protected environment deployment. The workflow checks the current main commit, rejects existing release coordinates/tags, and prepares the release in an isolated local branch. The only project-specific preparation is dating the changelog on that local branch.
 
-1. Validates the requested version, checks that the current main SNAPSHOT matches it, requires the latest successful workflows on that exact development commit and rejects already-published coordinates.
-2. Creates a separate one-parent commit containing only the deterministic version metadata changes, including the UTC release-preparation date, and pushes it to release-candidates/v1.0.0. It never writes a stable version to main. Candidate branches must not be merged into main.
-3. Explicitly dispatches all five verification workflows on the candidate branch and requires all to pass for that exact SHA. A push using GITHUB_TOKEN does not by itself trigger ordinary push workflows.
-4. Requests the protected maven-central environment approval, revalidates the candidate and checks, builds with the production signing key, verifies Java 8 bytecode, signatures and checksums, and records the staged bundle plus its provenance manifest in the run artifact.
-5. Creates the annotated v1.0.0 tag on the verified candidate commit, never force-updating an existing tag. If upload is true, stages the bundle through the Central Portal USER_MANAGED API. The workflow summary records the tag SHA, staging run ID and, if uploaded, deployment ID.
+Maven then runs the standard preparation goal:
 
-The stage job may be approved only after reviewing the candidate and verification results. No manual tag creation is needed. The candidate branch and immutable tag are retained as release evidence.
+```sh
+mvn -B release:prepare -DpushChanges=false -Dresume=false \
+  -DreleaseVersion=1.0.0 -DdevelopmentVersion=1.1.0-SNAPSHOT -Dtag=v1.0.0
+```
 
-## 2. Validate and publish manually
+Maven transforms the POM and SCM metadata, runs clean verify, creates the release commit and annotated tag, then prepares the next development version locally. Neither intermediate commit is pushed to main. The release tag and its candidate branch release-candidates/v1.0.0 are pushed atomically after local preparation succeeds. The workflow explicitly dispatches all five verification workflows on the exact stable candidate (a GITHUB_TOKEN push alone does not trigger ordinary push workflows). Any failed check prevents staging; a tag may therefore exist for an unpublished candidate.
 
-Open https://central.sonatype.com/publishing/deployments and review the deployment. If upload was false, download the run artifact central-bundle-VERSION, extract its inner central-bundle.zip and upload that ZIP manually. The outer GitHub artifact also includes a provenance manifest and is not the Central bundle.
+Once checks pass, the release uses the actual tagged checkout and the standard Maven deploy lifecycle:
 
-Wait for validation, inspect the coordinates, then click Publish only if satisfied. Maven Central releases are immutable. Never upload a disposable dry-run bundle.
+```sh
+mvn -B -Prelease -Dcentral.skipUpload=false clean deploy
+```
 
-## 3. Finalize after publication
+The Source, Javadoc and GPG plugins produce and sign the artifacts; the Central Publishing plugin assembles the ZIP, generates checksums and, when explicitly enabled, uploads it. autoPublish is false and waitUntil is validated. The default central.skipUpload=true prevents inadvertent upload. No production key or credentials are used by normal CI.
 
-After the deployment is published and the artifacts are available from the public Maven Central repository, run the **same workflow** again from main:
+We deploy directly from the verified tagged checkout rather than invoking release:perform, which would check it out again in another directory. An independent post-build check verifies the bundle contents, POM, signatures, checksums and Java 8 bytecode. The GitHub Actions run stores the bundle and reports the tag and staging run ID.
 
-| Input | First release example |
+## 2. Publish manually
+
+Inspect the deployment at https://central.sonatype.com/publishing/deployments. If upload was false, download the run artifact central-bundle-VERSION, extract central-bundle.zip and upload that inner ZIP manually.
+
+Wait for validation and verify coordinates io.github.wigbam:jsonschema2pojo-nested-classes:VERSION. Click Publish only when satisfied with validation and the independent release checks. Maven Central releases are immutable.
+
+## 3. Finalize
+
+After all four artifacts are visible in the public Maven Central repository, run the same workflow from main:
+
+| Input | First release |
 | --- | --- |
 | operation | finalize |
 | version | 1.0.0 |
 | next_version | 1.1.0-SNAPSHOT |
-| stage_run_id | staging run ID from the previous workflow summary |
+| stage_run_id | successful staging run ID |
 | upload | false (ignored for finalize) |
 
-Finalization verifies the existing annotated tag, candidate provenance, verification runs and staging manifest, then retrieves the four public Maven Central artifacts (POM, binary, sources, Javadoc) and compares their bytes to the staged bundle. It creates the GitHub release from the tagged changelog notes only after that comparison succeeds. It then advances main to the requested next SNAPSHOT, keeps the released changelog entry and starts a fresh Unreleased section. The main update is guarded by an exact ref lease, and the five workflows are explicitly dispatched on the new development commit.
+Finalization compares the public POM, binary, sources and Javadoc files with the staged bundle and verifies the tag. It creates the GitHub release from the tagged changelog notes. Then the Versions Maven Plugin updates main directly to the next SNAPSHOT, keeps the released changelog and starts a fresh Unreleased section. Main must still be at the original development commit; concurrent changes cause a safe stop rather than an overwrite. The new development commit is verified again.
 
-If main changed since the candidate was created, the workflow will not overwrite those changes. The GitHub release may already have been created after successful publication; reconcile the new SNAPSHOT version and changelog in a reviewed commit instead. A retry recognizes an already-advanced main if the requested SNAPSHOT and released changelog match.
-
-Verify a clean Maven consumer resolution from Central (no locally installed release):
+Verify a clean consumer install from Central:
 
 ```sh
 RELEASE_REPO="$(mktemp -d)"
@@ -64,18 +73,15 @@ mvn -U -Dmaven.repo.local="$RELEASE_REPO" \
   -Dupstream.version=1.3.3 clean verify
 ```
 
-Repeat with upstream 1.2.2 under Java 8 if desired.
-
 ## Retry and recovery
 
-- If staging fails before publication, inspect the failed job and the Central Portal first. Once the candidate exists, choose operation=resume with the same version; this uses the existing candidate and re-verifies it, never moving a conflicting tag. If candidate creation itself failed and no branch exists, use stage again.
-- Do not retry an automated upload blindly: the portal may have received it even if the request failed. Use resume with upload=false for a downloadable signed bundle if a new upload is not needed. If an existing deployment was uploaded successfully, publish that deployment and finalize using its staging run ID. If the run failed after storing the signed bundle/tag, finalization can still use that completed run's artifact.
-- If the candidate's actual source must change, stop and review the release manually. Never force-move an existing release tag or replace an already-published version.
-- Finalize before the staging artifact expires (30 days); retain a secure copy of the signed bundle and provenance manifest. If the artifact is lost or expires, verify publication and reconcile release metadata manually rather than bypassing the checks.
-- If the token cannot create a candidate/tag or advance a protected main branch, correct permissions or use an explicitly reviewed recovery change. Do not disable required security controls silently.
+- If the tag/candidate already exists and publication has not occurred, inspect the portal and choose resume with the same version. The immutable Maven-created tag is reused, checks are rerun, and no new tag is created.
+- Do not retry uploads blindly; the portal may have received a deployment even if the request failed. Use bundle-only mode if appropriate. Never force-move a release tag. If source changes are necessary, review recovery explicitly.
+- Keep the staging artifact until finalization (retention: 30 days). If it expires or the original upload fails validation, retain the signed bundle and review recovery manually; do not bypass the public artifact comparison.
+- If main advanced independently, reconcile the next SNAPSHOT and changelog in a reviewed commit. If branch rules prevent a GitHub Actions push, follow the normal reviewed change procedure.
 
-## Dry run (no credentials)
+## Dry run
 
-The Release dry run workflow tests version synchronization, detached release commit creation, local Git remote/tag operations, development advancement, refusal of unexpected source changes, CI gates and publication-verification failure cases. On a SNAPSHOT it prepares a local stable commit with the same transformation, never pushes it, and on an actual candidate it validates that exact commit. It uses a disposable GPG key, executes the Maven test/coverage gate, builds and signs all four artifacts, checks the ZIP, and compares independently built binary, sources and Javadoc JARs. The artifact is explicitly NOT FOR PUBLICATION. No production secrets, remote tags, or Central uploads are involved.
+The Release dry run workflow actually executes release:prepare with pushChanges=false on a local branch, validates the resulting tag and next version, builds from the stable commit and runs deploy with central.skipUpload=true and a disposable signing key. It independently verifies the Sonatype-produced ZIP and compares the three unsigned JARs from separate build directories. Nothing is pushed, uploaded to Central or published, and the disposable key is destroyed. Its artifact is NOT FOR PUBLICATION.
 
-The production workflow and its GitHub/Central network integration still require an actual authorized staging/finalization run. A successful dry run does not mean Sonatype has validated or published the release.
+A successful dry run is evidence of Maven release preparation and bundle generation, not evidence that production credentials or Central publication have succeeded.

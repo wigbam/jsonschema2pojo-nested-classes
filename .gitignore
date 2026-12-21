@@ -6,3 +6,9 @@ build/
 .classpath
 .project
 .settings/
+
+release.properties
+pom.xml.releaseBackup
+pom.xml.tag
+pom.xml.next
+pom.xml.versionsBackup

@@ -3,25 +3,25 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Stage a new release, resume existing candidate, or finalize after publication
+        description: Prepare and stage, resume the same tag, or finalize after publication
         type: choice
         options: [stage, resume, finalize]
         default: stage
         required: true
       version:
-        description: Stable version (MAJOR.MINOR.PATCH), matching main SNAPSHOT
+        description: Stable version (MAJOR.MINOR.PATCH)
         type: string
         required: true
       next_version:
-        description: Next development version (MAJOR.MINOR.PATCH-SNAPSHOT), required for finalize
+        description: Next development version (MAJOR.MINOR.PATCH-SNAPSHOT)
         type: string
-        required: false
+        required: true
       stage_run_id:
-        description: GitHub Actions staging run ID, required for finalize
+        description: Staging run ID (finalize only)
         type: string
         required: false
       upload:
-        description: Stage/resume only - upload to Central for manual publication
+        description: Upload to Central for manual publication (otherwise bundle only)
         type: boolean
         default: false
         required: true
@@ -33,111 +33,83 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  prepare:
+  stage:
     if: github.ref == 'refs/heads/main' && inputs.operation != 'finalize'
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 120
+    environment: maven-central
     permissions:
       contents: write
       actions: write
-    outputs:
-      sha: ${{ steps.candidate.outputs.sha }}
-      base: ${{ steps.candidate.outputs.base }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Create or validate isolated release candidate
-        id: candidate
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
+      - name: Prepare release with Maven or resume existing tag
         env:
           VERSION: ${{ inputs.version }}
+          NEXT_VERSION: ${{ inputs.next_version }}
           OPERATION: ${{ inputs.operation }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$NEXT_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-SNAPSHOT$ ]]
+          python -c 'import sys; assert tuple(map(int, sys.argv[2][:-9].split("."))) > tuple(map(int, sys.argv[1].split(".")))' "$VERSION" "$NEXT_VERSION"
           git fetch origin --prune --tags
           test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
-          test "$(python scripts/release-version.py check --expect snapshot)" = "$VERSION-SNAPSHOT"
+          test "$(python scripts/project-version.py --expect snapshot)" = "$VERSION-SNAPSHOT"
           python scripts/release-publication.py unpublished --version "$VERSION"
           branch="release-candidates/v$VERSION"
           tag="v$VERSION"
           if [ "$OPERATION" = stage ]; then
-            if git show-ref --verify --quiet "refs/remotes/origin/$branch" || git show-ref --verify --quiet "refs/tags/$tag"; then
-              echo "Candidate or tag already exists; use resume after checking the Central portal."
+            if git show-ref --verify --quiet "refs/tags/$tag" || git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+              echo 'Release tag/candidate already exists. Inspect the Central portal and use resume.'
               exit 1
             fi
             python scripts/release-ci.py check --sha "$GITHUB_SHA" --branch main
-            git checkout --detach "$GITHUB_SHA"
-            python scripts/release-version.py prepare --version "$VERSION" --date "$(date -u +%F)"
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -am "Release $VERSION"
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            bash scripts/prepare-release.sh "$VERSION" "$NEXT_VERSION"
             sha="$(git rev-parse HEAD)"
-            base="$(python scripts/release-version.py verify-candidate --candidate "$sha" --version "$VERSION")"
-            test -n "$(python scripts/release-version.py notes --tag "$sha")"
-            # Create only; never overwrite a release-candidate branch.
-            git push --force-with-lease="refs/heads/$branch:" origin "$sha:refs/heads/$branch"
+            test "$(git rev-parse HEAD^^)" = "$GITHUB_SHA"
+            test "$(git diff --name-only "$GITHUB_SHA" HEAD | sort)" = "$(printf 'CHANGELOG.md\npom.xml\n')"
+            # Maven has created the annotated tag locally and run clean verify.
+            # Push both refs atomically; never overwrite existing refs.
+            git push --atomic --force-with-lease="refs/heads/$branch:" --force-with-lease="refs/tags/$tag:" origin "$sha:refs/heads/$branch" "refs/tags/$tag:refs/tags/$tag"
           elif [ "$OPERATION" = resume ]; then
-            sha="$(git rev-parse --verify "refs/remotes/origin/$branch^{commit}")"
-            base="$(python scripts/release-version.py verify-candidate --candidate "$sha" --version "$VERSION")"
-            test -n "$(python scripts/release-version.py notes --tag "$sha")"
-            if git show-ref --verify --quiet "refs/tags/$tag"; then
-              test "$(git cat-file -t "refs/tags/$tag")" = tag
-              test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$sha"
-            fi
-            python scripts/release-ci.py check --sha "$base" --branch main
+            git checkout --detach "$tag"
+            sha="$(git rev-parse HEAD)"
+            test "$(git rev-parse "origin/$branch")" = "$sha"
           else
             exit 1
           fi
+          base="$(git rev-parse HEAD^^)"
           git merge-base --is-ancestor "$base" origin/main
-          printf 'sha=%s\nbase=%s\n' "$sha" "$base" >> "$GITHUB_OUTPUT"
-          echo "Release candidate: $sha (development parent $base)" >> "$GITHUB_STEP_SUMMARY"
-      - name: Verify all five workflows on the exact candidate
+          test "$(git cat-file -t "refs/tags/$tag")" = tag
+          test "$(python scripts/project-version.py --expect release)" = "$VERSION"
+          test "$(git diff --name-only "$base" HEAD | sort)" = "$(printf 'CHANGELOG.md\npom.xml\n')"
+          python scripts/release-ci.py check --sha "$base" --branch main
+          printf 'RELEASE_VERSION=%s\nRELEASE_SHA=%s\nRELEASE_BASE=%s\n' "$VERSION" "$sha" "$base" >> "$GITHUB_ENV"
+          printf 'Maven release tag: %s (%s)\nDevelopment parent: %s\nStaging run ID: %s\n' "$tag" "$sha" "$base" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the exact tagged candidate
         env:
-          VERSION: ${{ inputs.version }}
-          SHA: ${{ steps.candidate.outputs.sha }}
           GH_TOKEN: ${{ github.token }}
-        shell: bash
         run: |
           set -euo pipefail
-          branch="release-candidates/v$VERSION"
-          test "$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)" = "$SHA"
-          python scripts/release-ci.py dispatch --sha "$SHA" --branch "$branch"
-
-  stage:
-    needs: prepare
-    if: github.ref == 'refs/heads/main' && inputs.operation != 'finalize'
-    runs-on: ubuntu-latest
-    environment: maven-central
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.prepare.outputs.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Revalidate candidate and prior CI
-        env:
-          VERSION: ${{ inputs.version }}
-          SHA: ${{ needs.prepare.outputs.sha }}
-          BASE: ${{ needs.prepare.outputs.base }}
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$SHA"
-          test "$(python scripts/release-version.py verify-candidate --candidate HEAD --version "$VERSION")" = "$BASE"
-          git merge-base --is-ancestor "$BASE" origin/main
-          test "$(git ls-remote --heads origin "refs/heads/release-candidates/v$VERSION" | cut -f1)" = "$SHA"
-          python scripts/release-ci.py check --sha "$SHA" --branch "release-candidates/v$VERSION"
-          python scripts/release-publication.py unpublished --version "$VERSION"
-          echo "RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
+          branch="release-candidates/v$RELEASE_VERSION"
+          test "$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)" = "$RELEASE_SHA"
+          python scripts/release-ci.py dispatch --sha "$RELEASE_SHA" --branch "$branch"
+          test "$(git ls-remote origin "refs/tags/v$RELEASE_VERSION^{}" | cut -f1)" = "$RELEASE_SHA"
+          python scripts/release-publication.py unpublished --version "$RELEASE_VERSION"
       - name: Import signing key
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -153,76 +125,33 @@ jobs:
           fingerprint="$(printf '%s\n' "$keys" | awk -F: '$1=="fpr" {print $10; exit}')"
           test -n "$fingerprint"
           printf 'GNUPGHOME=%s\nGPG_FINGERPRINT=%s\n' "$GNUPGHOME" "$fingerprint" >> "$GITHUB_ENV"
-      - name: Build and sign release
+      - name: Build, sign and stage using the Central Publishing Maven plugin
         env:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-        run: mvn -B -ntp -Prelease "-Dgpg.keyname=$GPG_FINGERPRINT" clean install
-      - name: Verify bundle and signatures
-        run: python scripts/build-central-bundle.py
-      - name: Record staged artifact provenance
-        env:
-          SHA: ${{ needs.prepare.outputs.sha }}
-          BASE: ${{ needs.prepare.outputs.base }}
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          UPLOAD: ${{ inputs.upload }}
+        shell: bash
         run: |
-          python - <<'PY'
-          import hashlib, json, os
-          from pathlib import Path
-          bundle = Path("target/central-bundle.zip")
-          data = {"version": os.environ["RELEASE_VERSION"], "candidate": os.environ["SHA"],
-                  "base": os.environ["BASE"], "stage_run_id": os.environ["GITHUB_RUN_ID"],
-                  "bundle_sha256": hashlib.sha256(bundle.read_bytes()).hexdigest()}
-          Path("target/release-manifest.json").write_text(json.dumps(data, indent=2) + "\n")
-          PY
+          set -euo pipefail
+          skip=true
+          if [ "$UPLOAD" = true ]; then
+            test -n "$CENTRAL_USERNAME"
+            test -n "$CENTRAL_PASSWORD"
+            skip=false
+          fi
+          mvn -B -ntp -Prelease "-Dgpg.keyname=$GPG_FINGERPRINT" "-Dcentral.skipUpload=$skip" clean deploy
+      - name: Independently verify the Sonatype bundle
+        run: python scripts/verify-central-bundle.py target/central-publishing/central-bundle.zip
       - uses: actions/upload-artifact@v7
         with:
           name: central-bundle-${{ env.RELEASE_VERSION }}
-          path: |
-            target/central-bundle.zip
-            target/release-manifest.json
+          path: target/central-publishing/central-bundle.zip
           retention-days: 30
-      - name: Create immutable annotated release tag
-        env:
-          SHA: ${{ needs.prepare.outputs.sha }}
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="v$RELEASE_VERSION"
-          test "$(git rev-parse HEAD)" = "$SHA"
-          test "$(git ls-remote --heads origin "refs/heads/release-candidates/$tag" | cut -f1)" = "$SHA"
-          git fetch origin --tags
-          if git show-ref --verify --quiet "refs/tags/$tag"; then
-            test "$(git cat-file -t "refs/tags/$tag")" = tag
-            test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$SHA"
-          else
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' tag -a "$tag" "$SHA" -m "Release $RELEASE_VERSION"
-            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "refs/tags/$tag:refs/tags/$tag"
-          fi
-          test "$(git ls-remote origin "refs/tags/$tag^{}" | cut -f1)" = "$SHA"
-          printf 'Release tag: %s (%s)\nStaging run ID: %s\n' "$tag" "$SHA" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload user-managed deployment
-        if: inputs.upload
-        env:
-          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
-          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python scripts/release-publication.py unpublished --version "$RELEASE_VERSION"
-          test -n "$CENTRAL_USERNAME"
-          test -n "$CENTRAL_PASSWORD"
-          token="$(printf '%s:%s' "$CENTRAL_USERNAME" "$CENTRAL_PASSWORD" | base64 -w0)"
-          echo "::add-mask::$token"
-          deployment="$(curl --fail-with-body --silent --show-error --max-time 300 \
-            --header "Authorization: Bearer $token" \
-            --form 'bundle=@target/central-bundle.zip' \
-            'https://central.sonatype.com/api/v1/publisher/upload?publishingType=USER_MANAGED')"
-          [[ "$deployment" =~ ^[0-9a-fA-F-]{36}$ ]]
-          echo "Deployment ID: $deployment" >> "$GITHUB_STEP_SUMMARY"
-          echo 'Review validation and publish manually at https://central.sonatype.com/publishing/deployments' >> "$GITHUB_STEP_SUMMARY"
       - name: Explain finalization
         run: |
-          echo 'After publication, run this workflow with operation=finalize, the same version, next_version and this staging run ID.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Review the validated deployment at https://central.sonatype.com/publishing/deployments and publish manually. For bundle-only mode, extract and upload central-bundle.zip first.' >> "$GITHUB_STEP_SUMMARY"
+          echo "After publication, run operation=finalize with this version, next development version and staging run ID $GITHUB_RUN_ID." >> "$GITHUB_STEP_SUMMARY"
       - name: Remove signing key
         if: always()
         run: |
@@ -243,7 +172,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Verify Central publication against staged bundle
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Confirm published artifacts match the staged Maven bundle
         env:
           VERSION: ${{ inputs.version }}
           NEXT_VERSION: ${{ inputs.next_version }}
@@ -255,44 +188,30 @@ jobs:
           [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           [[ "$NEXT_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-SNAPSHOT$ ]]
           [[ "$STAGE_RUN" =~ ^[0-9]+$ ]]
-          python -c 'import sys; assert tuple(map(int, sys.argv[2][:-9].split("."))) > tuple(map(int, sys.argv[1].split("."))), "Next version must be greater"' "$VERSION" "$NEXT_VERSION"
-          git fetch origin --prune --tags
+          python -c 'import sys; assert tuple(map(int, sys.argv[2][:-9].split("."))) > tuple(map(int, sys.argv[1].split(".")))' "$VERSION" "$NEXT_VERSION"
           tag="v$VERSION"
-          sha="$(git rev-parse --verify "refs/tags/$tag^{commit}")"
+          git fetch origin --prune --tags
+          sha="$(git rev-parse "$tag^{commit}")"
+          base="$(git rev-parse "$sha^^")"
           test "$(git cat-file -t "refs/tags/$tag")" = tag
-          base="$(python scripts/release-version.py verify-candidate --candidate "$sha" --version "$VERSION")"
           git merge-base --is-ancestor "$base" origin/main
+          test "$(git diff --name-only "$base" "$sha" | sort)" = "$(printf 'CHANGELOG.md\npom.xml\n')"
           python scripts/release-ci.py check --sha "$sha" --branch "release-candidates/$tag"
           work="$(mktemp -d)"
           trap 'rm -rf -- "$work"' EXIT
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STAGE_RUN" > "$work/run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STAGE_RUN" --jq '. | select((.path | split("@")[0]) == ".github/workflows/release.yml" and .head_branch == "main" and .event == "workflow_dispatch" and .conclusion == "success") | .id' | grep -Fx "$STAGE_RUN"
           gh run download "$STAGE_RUN" --name "central-bundle-$VERSION" --dir "$work"
-          SHA="$sha" BASE="$base" WORK="$work" python - <<'PY'
-          import hashlib, json, os
-          from pathlib import Path
-          import zipfile
-          import subprocess
-          work = Path(os.environ["WORK"])
-          run = json.loads((work / "run.json").read_text())
-          assert run["path"].split("@")[0] == ".github/workflows/release.yml"
-          assert run["head_branch"] == "main" and run["event"] == "workflow_dispatch"
-          assert run["status"] == "completed"
-          manifest = json.loads((work / "release-manifest.json").read_text())
-          assert manifest["version"] == os.environ["VERSION"]
-          assert manifest["candidate"] == os.environ["SHA"]
-          assert manifest["base"] == os.environ["BASE"]
-          assert manifest["stage_run_id"] == os.environ["STAGE_RUN"]
-          bundle = work / "central-bundle.zip"
-          assert manifest["bundle_sha256"] == hashlib.sha256(bundle.read_bytes()).hexdigest()
-          version = manifest["version"]
-          stem = f"jsonschema2pojo-nested-classes-{version}"
-          with zipfile.ZipFile(bundle) as archive:
-              pom = archive.read(f"io/github/wigbam/jsonschema2pojo-nested-classes/{version}/{stem}.pom")
+          VERSION="$VERSION" WORK="$work" python - <<'PY'
+          import os, subprocess, zipfile
+          version = os.environ["VERSION"]
+          artifact = "jsonschema2pojo-nested-classes"
+          with zipfile.ZipFile(os.path.join(os.environ["WORK"], "central-bundle.zip")) as bundle:
+              pom = bundle.read(f"io/github/wigbam/{artifact}/{version}/{artifact}-{version}.pom")
           assert pom == subprocess.check_output(["git", "show", f"v{version}:pom.xml"])
           PY
           python scripts/release-publication.py published --version "$VERSION" --bundle "$work/central-bundle.zip"
-          printf 'RELEASE_SHA=%s\nRELEASE_BASE=%s\n' "$sha" "$base" >> "$GITHUB_ENV"
-      - name: Create GitHub release after verified publication
+          echo "RELEASE_BASE=$base" >> "$GITHUB_ENV"
+      - name: Create GitHub release
         env:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
@@ -300,50 +219,36 @@ jobs:
         run: |
           set -euo pipefail
           tag="v$VERSION"
-          if gh release view "$tag" --json tagName,isDraft,isPrerelease > "$RUNNER_TEMP/existing-release.json" 2>/dev/null; then
-            jq -e --arg tag "$tag" '.tagName == $tag and (.isDraft | not) and (.isPrerelease | not)' "$RUNNER_TEMP/existing-release.json" > /dev/null
+          if gh release view "$tag" --json isDraft,isPrerelease > "$RUNNER_TEMP/existing-release.json" 2>/dev/null; then
+            jq -e '(.isDraft | not) and (.isPrerelease | not)' "$RUNNER_TEMP/existing-release.json"
           else
-            python scripts/release-version.py notes --tag "$tag" > "$RUNNER_TEMP/release-notes.md"
+            git show "$tag:CHANGELOG.md" | awk '/^## /{if (++n == 2) exit; next} n==1' > "$RUNNER_TEMP/release-notes.md"
             gh release create "$tag" --verify-tag --title "$tag" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
           fi
-      - name: Advance main to next development SNAPSHOT
+      - name: Advance main using Versions Maven Plugin
         env:
           VERSION: ${{ inputs.version }}
           NEXT_VERSION: ${{ inputs.next_version }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           git fetch origin --prune --tags
           current="$(git rev-parse origin/main)"
           git checkout --detach "$current"
-          actual="$(python scripts/release-version.py check --expect snapshot)"
-          if [ "$actual" = "$NEXT_VERSION" ]; then
-            # A prior finalization may have advanced main but failed afterward.
-            VERSION="$VERSION" python - <<'PY'
-          from pathlib import Path
-          import os, subprocess
-          released = subprocess.check_output(["git", "show", "v" + os.environ["VERSION"] + ":CHANGELOG.md"], text=True)
-          assert Path("CHANGELOG.md").read_text().endswith(released.removeprefix("# Changelog\n\n"))
-          PY
-            echo "main already advanced to $NEXT_VERSION"
-          else
+          actual="$(python scripts/project-version.py --expect snapshot)"
+          if [ "$actual" != "$NEXT_VERSION" ]; then
             if [ "$current" != "$RELEASE_BASE" ]; then
-              echo "main changed after the candidate was created. Publication is verified, but automatic advancement is unsafe. Reconcile the changelog and next SNAPSHOT manually."
+              echo 'main changed since preparation. Reconcile next SNAPSHOT and changelog in a reviewed commit; no changes overwritten.'
               exit 1
             fi
-            python scripts/release-version.py advance --tag "v$VERSION" --next-version "$NEXT_VERSION" --date "$(date -u +%F)"
+            mvn -B -ntp versions:set "-DnewVersion=$NEXT_VERSION" -DgenerateBackupPoms=false
+            git show "v$VERSION:CHANGELOG.md" > CHANGELOG.md
+            sed -i '/^# Changelog$/a\n## Unreleased\n' CHANGELOG.md
+            test "$(python scripts/project-version.py --expect snapshot)" = "$NEXT_VERSION"
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -am "Begin $NEXT_VERSION development"
-            # This commit is a child of current; the lease rejects any concurrent ref change.
             git push --force-with-lease="refs/heads/main:$current" origin HEAD:refs/heads/main
           fi
-          echo "NEXT_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-      - name: Verify the new development commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
-          NEXT_VERSION: ${{ inputs.next_version }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python scripts/release-ci.py dispatch --sha "$NEXT_SHA" --branch main
-          printf 'Published and verified v%s; main is now %s\n' "$VERSION" "$NEXT_VERSION" >> "$GITHUB_STEP_SUMMARY"
+          grep -q "^## $VERSION - " CHANGELOG.md
+          python scripts/release-ci.py dispatch --sha "$(git rev-parse HEAD)" --branch main
+          echo "Published v$VERSION; main is $NEXT_VERSION" >> "$GITHUB_STEP_SUMMARY"

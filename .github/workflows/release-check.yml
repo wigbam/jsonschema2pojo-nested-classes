@@ -19,25 +19,46 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - name: Test release lifecycle without credentials
-        run: python scripts/test-release-lifecycle.py
-      - name: Prepare exact local release commit
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
+      - name: Exercise Maven Release Plugin without pushing
         shell: bash
         run: |
           set -euo pipefail
-          version="$(python scripts/release-version.py check)"
-          if [[ "$version" == *-SNAPSHOT ]]; then
+          current="$(python scripts/project-version.py)"
+          if [[ "$current" == *-SNAPSHOT ]]; then
             base="$(git rev-parse HEAD)"
-            version="${version%-SNAPSHOT}"
-            git checkout --detach "$base"
-            python scripts/release-version.py prepare --version "$version" --date "$(date -u +%F)"
-            git -c user.name='CI dry run' -c user.email='dry-run@example.invalid' commit -am "Dry-run release $version"
-            test "$(python scripts/release-version.py verify-candidate --candidate HEAD --version "$version")" = "$base"
+            version="${current%-SNAPSHOT}"
+            next="$(python -c 'import sys; a,b,c=map(int,sys.argv[1].split(".")); print(f"{a}.{b}.{c+1}-SNAPSHOT")' "$version")"
+            git config user.name 'CI dry run'
+            git config user.email 'dry-run@example.invalid'
+            # Allow empty Unreleased notes on the next development version; the
+            # actual production stage still requires nonempty release notes.
+            python - <<'PY'
+          from pathlib import Path
+          p = Path("CHANGELOG.md")
+          text = p.read_text()
+          if not text.split("## Unreleased\n", 1)[1].split("\n## ", 1)[0].strip():
+              p.write_text(text.replace("## Unreleased\n", "## Unreleased\n\nDry-run notes only.\n", 1))
+          PY
+            if ! git diff --quiet; then git commit -am "Local dry-run notes"; fi
+            # Existing release tags may be present while manual publication is pending.
+            # Remove only the local tag in this read-only dry-run checkout.
+            if git show-ref --verify --quiet "refs/tags/v$version"; then git tag -d "v$version"; fi
+            bash scripts/prepare-release.sh "$version" "$next"
+            test "$(git rev-parse origin/main)" != "$(git rev-parse HEAD)"
+            git merge-base --is-ancestor "$base" HEAD
+            work="$(mktemp -d)"
+            git worktree add --detach "$work" "$base"
+            trap 'git worktree remove --force "$work"' EXIT
+            mvn -B -ntp -f "$work/pom.xml" versions:set "-DnewVersion=$next" -DgenerateBackupPoms=false
+            test "$(python "$work/scripts/project-version.py" --expect snapshot)" = "$next"
+            test "$(python scripts/project-version.py --expect release)" = "$version"
+            echo "Verified next development version with Versions Maven Plugin: $next"
           else
-            python scripts/release-version.py check --expect release
-            python scripts/release-version.py verify-candidate --candidate HEAD --version "$version"
+            python scripts/project-version.py --expect release
           fi
-          echo "Dry-run version: $version; commit: $(git rev-parse HEAD)"
       - name: Generate disposable signing key
         shell: bash
         run: |
@@ -50,10 +71,13 @@ jobs:
           fingerprint="$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="fpr" {print $10; exit}')"
           test -n "$fingerprint"
           printf 'GNUPGHOME=%s\nMAVEN_GPG_PASSPHRASE=%s\nGPG_FINGERPRINT=%s\n' "$GNUPGHOME" "$pass" "$fingerprint" >> "$GITHUB_ENV"
-      - name: Build signed release candidate locally
-        run: mvn -B -ntp -Prelease "-Dgpg.keyname=$GPG_FINGERPRINT" clean install
-      - name: Verify signed Maven Central bundle
-        run: python scripts/build-central-bundle.py
+      - name: Bundle with official Central Maven plugin (never upload)
+        env:
+          CENTRAL_USERNAME: dry-run
+          CENTRAL_PASSWORD: dry-run
+        run: mvn -B -ntp -Prelease "-Dgpg.keyname=$GPG_FINGERPRINT" -Dcentral.skipUpload=true clean deploy
+      - name: Independently verify bundle
+        run: python scripts/verify-central-bundle.py target/central-publishing/central-bundle.zip
       - name: Compare unsigned artifacts from independent source directories
         shell: bash
         run: |
@@ -66,7 +90,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: dry-run-bundle-NOT-FOR-PUBLICATION
-          path: target/central-bundle.zip
+          path: target/central-publishing/central-bundle.zip
           retention-days: 7
       - name: Remove disposable signing key
         if: always()

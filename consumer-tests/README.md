@@ -13,8 +13,8 @@ python scripts/check-jar.py "target/jsonschema2pojo-nested-classes-$VERSION.jar"
 Run from the repository root with Maven and Gradle 8.14.3:
 
 ```sh
-mvn -f consumer-tests/maven/pom.xml clean verify
-gradle --no-daemon -p consumer-tests/gradle clean test
+mvn -f consumer-tests/maven/pom.xml "-Dextension.version=$VERSION" clean verify
+gradle --no-daemon -p consumer-tests/gradle "-PextensionVersion=$VERSION" clean test
 bash scripts/test-standalone.sh
 ```
 
@@ -25,13 +25,13 @@ First build and install the same extension JAR with JDK 17 or later as above. Th
 ```sh
 java -version
 mvn -version
-mvn -f consumer-tests/maven/pom.xml -Dupstream.version=1.2.2 clean verify
 VERSION="$(python scripts/project-version.py)"
+mvn -f consumer-tests/maven/pom.xml "-Dextension.version=$VERSION" -Dupstream.version=1.2.2 clean verify
 bash scripts/test-standalone.sh "$VERSION" 1.2.2
 gradle --no-daemon -p consumer-tests/gradle "-PextensionVersion=$VERSION" -PupstreamVersion=1.2.2 clean test
 ```
 
-The version override is required because the consumer defaults to upstream 1.3.3, which needs Java 17. The consumer Java sources are Java 8-compatible; Maven and Gradle select the compilation level according to the JDK running them.
+The upstream version override is required because the consumer defaults to upstream 1.3.3, which needs Java 17. The consumer Java sources are Java 8-compatible; Maven and Gradle select the compilation level according to the JDK running them.
 
 ## Verification scope
 

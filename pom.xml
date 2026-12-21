@@ -15,6 +15,8 @@
     <maven.compiler.testRelease>17</maven.compiler.testRelease>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <jsonschema2pojo.version>1.3.3</jsonschema2pojo.version>
+    <!-- Publishing requires an explicit opt-in; normal deploy with the release profile only bundles. -->
+    <central.skipUpload>true</central.skipUpload>
     <!-- Fixed timestamp for reproducible builds; update for each release. -->
     <project.build.outputTimestamp>2026-12-21T00:00:00Z</project.build.outputTimestamp>
   </properties>
@@ -34,6 +36,15 @@
     <plugin><artifactId>maven-clean-plugin</artifactId><version>3.5.0</version></plugin>
     <plugin><artifactId>maven-resources-plugin</artifactId><version>3.5.0</version></plugin>
     <plugin><artifactId>maven-install-plugin</artifactId><version>3.2.0</version></plugin>
+    <plugin><artifactId>maven-deploy-plugin</artifactId><version>3.2.0</version></plugin>
+    <plugin><artifactId>maven-release-plugin</artifactId><version>3.3.1</version>
+      <configuration>
+        <pushChanges>false</pushChanges>
+        <preparationGoals>clean verify</preparationGoals>
+        <tagNameFormat>v@{project.version}</tagNameFormat>
+      </configuration>
+    </plugin>
+    <plugin><groupId>org.codehaus.mojo</groupId><artifactId>versions-maven-plugin</artifactId><version>2.23.0</version></plugin>
     <plugin><artifactId>maven-compiler-plugin</artifactId><version>3.16.0</version>
       <!-- Newer JDKs warn that release 8 is obsolete; the target is deliberate. -->
       <configuration><compilerArgs><arg>-Xlint:-options</arg></compilerArgs></configuration>
@@ -72,6 +83,16 @@
             <gpgArguments><arg>--pinentry-mode</arg><arg>loopback</arg></gpgArguments>
           </configuration>
           <executions><execution><id>sign-release</id><phase>verify</phase><goals><goal>sign</goal></goals></execution></executions>
+        </plugin>
+        <plugin>
+          <groupId>org.sonatype.central</groupId><artifactId>central-publishing-maven-plugin</artifactId><version>0.12.0</version>
+          <extensions>true</extensions>
+          <configuration>
+            <publishingServerId>central</publishingServerId>
+            <autoPublish>false</autoPublish>
+            <waitUntil>validated</waitUntil>
+            <skipUpload>${central.skipUpload}</skipUpload>
+          </configuration>
         </plugin>
       </plugins></build>
     </profile>
