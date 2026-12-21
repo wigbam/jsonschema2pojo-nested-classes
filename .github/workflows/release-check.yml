@@ -50,6 +50,16 @@ jobs:
         run: mvn -B -ntp -Prelease "-Dgpg.keyname=$GPG_FINGERPRINT" clean install
       - name: Verify signed Maven Central bundle
         run: python scripts/build-central-bundle.py
+      - name: Compare unsigned artifacts from independent source directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          second="$(mktemp -d)"
+          trap 'rm -rf -- "$second"' EXIT
+          git archive HEAD | tar -x -C "$second"
+          cp pom.xml "$second/pom.xml"
+          mvn -B -ntp -f "$second/pom.xml" -Prelease -Dgpg.skip=true -DskipTests clean package
+          python scripts/check-reproducibility.py target "$second/target"
       - uses: actions/upload-artifact@v7
         with:
           name: dry-run-bundle-NOT-FOR-PUBLICATION

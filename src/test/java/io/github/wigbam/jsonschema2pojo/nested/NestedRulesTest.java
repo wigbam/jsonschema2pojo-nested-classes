@@ -42,14 +42,15 @@ class NestedRulesTest {
         var child = store.create(root, "#/properties/a~1b/properties/items/properties/detail", delimiters);
         var ancestors = factory.lexicalAncestors(child);
         assertEquals(2, ancestors.size());
-        assertEquals(List.of("items", "a/b"), ancestors.stream().map(factory::ancestorName).toList());
+        assertEquals(List.of("items", "a/b"), ancestors.stream().map(NestedClassesRuleFactory.LexicalAncestor::schema).map(factory::ancestorName).toList());
         assertTrue(factory.lexicalAncestors(root).isEmpty());
         assertTrue(factory.lexicalAncestors(null).isEmpty());
         assertTrue(factory.lexicalAncestors(new Schema(URI.create("#definitions/x"), node("{}"), root)).isEmpty());
         var rootType = model._class("example.Root");
         var lexical = rootType._class(JMod.PUBLIC | JMod.STATIC, "Items");
         root.setJavaType(rootType);
-        ancestors.get(0).setJavaType(lexical);
+        assertFalse(ancestors.get(0).isStructural());
+        ancestors.get(0).schema().setJavaType(lexical);
         assertSame(lexical, factory.objectContainer(rootType, child));
     }
 
@@ -109,5 +110,72 @@ class NestedRulesTest {
         assertNotEquals("Root", rule.getEnumName("Root", content, inner));
         assertNotEquals("Inner", rule.getEnumName("Inner", content, inner));
         assertEquals("Other", rule.getEnumName("Other", content, inner));
+    }
+
+    @Test void binaryNamesCompareAcrossDifferentPathsAndCase() throws Exception {
+        var outer = model._class("example.Root");
+        var branch = outer._class(JMod.PUBLIC | JMod.STATIC, "Address");
+        branch._class(JMod.PUBLIC | JMod.STATIC, "Detail");
+        assertTrue(BinaryNames.taken(outer, "address$detail"));
+        assertTrue(BinaryNames.taken(model._package("example"), "ROOT$ADDRESS$DETAIL"));
+        assertFalse(BinaryNames.taken(model._package("unrelated"), "Root$Address$Detail"));
+        assertFalse(BinaryNames.taken(outer, "Address$Other"));
+        assertTrue(BinaryNames.taken(branch, "Root"));
+        model._class("example.Root$Address$NewType");
+        assertTrue(BinaryNames.taken(branch, "newtype"));
+    }
+
+    @Test void builderBaseNameIsReserved() throws Exception {
+        var config = new org.jsonschema2pojo.DefaultGenerationConfig() {
+            @Override public boolean isGenerateBuilders() { return true; }
+            @Override public boolean isUseInnerClassBuilders() { return true; }
+        };
+        var pack = model._package("example");
+        model._class("example.Order$OrderBuilderBase");
+        assertTrue(BinaryNames.objectTaken(pack, "Order", config));
+        assertFalse(BinaryNames.objectTaken(pack, "Other", config));
+    }
+
+    @Test void lexicalAncestorParserDistinguishesStructuralSteps() throws Exception {
+        var content = node("""
+          {"properties":{"arr":{"items":{"extends":{"properties":{"detail":{}}}}}}}
+          """);
+        var root = new Schema(null, content, null);
+        var child = factory.getSchemaStore().create(root, "#/properties/arr/items/extends/properties/detail",
+                factory.getGenerationConfig().getRefFragmentPathDelimiters());
+        var ancestors = factory.lexicalAncestors(child);
+        assertEquals(List.of("extends", "items", "properties"),
+                ancestors.stream().map(NestedClassesRuleFactory.LexicalAncestor::keyword).toList());
+        assertTrue(ancestors.get(0).isStructural());
+        assertTrue(ancestors.get(1).isStructural());
+        assertFalse(ancestors.get(2).isStructural());
+        assertTrue(factory.lexicalAncestors(new Schema(URI.create("#/properties"), node("{}"), root)).isEmpty());
+        assertTrue(factory.lexicalAncestors(new Schema(URI.create("#/unknown"), node("{}"), root)).isEmpty());
+    }
+
+    @Test void nestedArrayReusesAlreadyGeneratedItemsAndPreservesExistingType() throws Exception {
+        var content = node("{\"type\":\"array\",\"items\":{\"type\":\"string\"}}");
+        var schema = new Schema(null, content, null);
+        var item = factory.getSchemaStore().create(schema, "#/items",
+                factory.getGenerationConfig().getRefFragmentPathDelimiters());
+        item.setJavaType(model.ref(String.class));
+        var existing = model.ref(java.util.List.class).narrow(model.ref(Integer.class));
+        schema.setJavaType(existing);
+        JClass result = new NestedArrayRule(factory).apply("Values", content, null,
+                model._package("example"), schema);
+        assertEquals("java.lang.String", result.getTypeParameters().get(0).fullName());
+        assertSame(existing, schema.getJavaType());
+    }
+
+    @Test void legacyPathUsesReferringClassOnlyWithinSameDocument() throws Exception {
+        var root = new Schema(URI.create("file:/Root.json"), node("{}"), null);
+        var rootType = model._class("example.Root");
+        var own = rootType._class(JMod.PUBLIC | JMod.STATIC, "Own");
+        var other = model._class("example.Other");
+        var legacy = new Schema(URI.create("file:/Root.json#definitions.detail"), node("{}"), root);
+        root.setJavaType(rootType);
+        assertSame(own, factory.objectContainer(own, legacy));
+        assertSame(rootType, factory.objectContainer(other, legacy));
+        assertSame(rootType, factory.objectContainer(other.getPackage(), legacy));
     }
 }
