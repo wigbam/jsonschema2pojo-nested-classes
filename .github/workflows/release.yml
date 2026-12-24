@@ -244,7 +244,8 @@ jobs:
             fi
             mvn -B -ntp versions:set "-DnewVersion=$NEXT_VERSION" -DgenerateBackupPoms=false
             git show "v$VERSION:CHANGELOG.md" > CHANGELOG.md
-            sed -i '/^# Changelog$/a\n## Unreleased\n' CHANGELOG.md
+            python -c 'from pathlib import Path; p = Path("CHANGELOG.md"); text = p.read_text(); assert text.startswith("# Changelog\n"); p.write_text(text.replace("# Changelog\n", "# Changelog\n\n## Unreleased\n", 1))'
+            grep -Fxq '## Unreleased' CHANGELOG.md
             test "$(python scripts/project-version.py --expect snapshot)" = "$NEXT_VERSION"
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -am "Begin $NEXT_VERSION development"
             git push --force-with-lease="refs/heads/main:$current" origin HEAD:refs/heads/main

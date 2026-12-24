@@ -12,3 +12,7 @@ pom.xml.releaseBackup
 pom.xml.tag
 pom.xml.next
 pom.xml.versionsBackup
+
+# Python tooling
+__pycache__/
+*.py[cod]
