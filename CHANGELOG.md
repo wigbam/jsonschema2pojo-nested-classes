@@ -1,6 +1,6 @@
 # Changelog
-n## Unreleased
 
+## Unreleased
 
 ## 1.0.0 - 2026-12-21
 
