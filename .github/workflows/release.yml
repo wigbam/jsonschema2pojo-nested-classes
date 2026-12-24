@@ -210,7 +210,7 @@ jobs:
           assert pom == subprocess.check_output(["git", "show", f"v{version}:pom.xml"])
           PY
           python scripts/release-publication.py published --version "$VERSION" --bundle "$work/central-bundle.zip"
-          echo "RELEASE_BASE=$base" >> "$GITHUB_ENV"
+          printf 'RELEASE_BASE=%s\nRELEASE_SHA=%s\n' "$base" "$sha" >> "$GITHUB_ENV"
       - name: Create GitHub release
         env:
           VERSION: ${{ inputs.version }}
@@ -252,6 +252,26 @@ jobs:
           fi
           grep -q "^## $VERSION - " CHANGELOG.md
           echo "Published v$VERSION; main is $NEXT_VERSION" >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove finalized release candidate branch
+        continue-on-error: true
+        env:
+          VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch="release-candidates/v$VERSION"
+          ref="refs/heads/$branch"
+          remote_sha="$(git ls-remote --heads origin "$ref" | cut -f1)"
+          if [ -z "$remote_sha" ]; then
+            echo "Candidate branch already absent: $branch"
+            exit 0
+          fi
+          if [ "$remote_sha" != "$RELEASE_SHA" ] || [ "$(git ls-remote origin "refs/tags/v$VERSION^{}" | cut -f1)" != "$RELEASE_SHA" ]; then
+            echo "::warning::Candidate branch or release tag changed; refusing cleanup."
+            exit 1
+          fi
+          git push --force-with-lease="$ref:$RELEASE_SHA" origin ":$ref"
+          echo "Removed temporary candidate branch: $branch" >> "$GITHUB_STEP_SUMMARY"
       - name: Trigger independent development CI (no waiting)
         continue-on-error: true
         env:
