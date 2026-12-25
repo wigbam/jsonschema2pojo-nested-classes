@@ -44,7 +44,7 @@
         <tagNameFormat>v@{project.version}</tagNameFormat>
       </configuration>
     </plugin>
-    <plugin><groupId>org.codehaus.mojo</groupId><artifactId>versions-maven-plugin</artifactId><version>2.23.0</version></plugin>
+    <plugin><groupId>org.codehaus.mojo</groupId><artifactId>versions-maven-plugin</artifactId><version>2.26.0</version></plugin>
     <plugin><artifactId>maven-compiler-plugin</artifactId><version>3.16.0</version>
       <!-- Newer JDKs warn that release 8 is obsolete; the target is deliberate. -->
       <configuration><compilerArgs><arg>-Xlint:-options</arg></compilerArgs></configuration>
