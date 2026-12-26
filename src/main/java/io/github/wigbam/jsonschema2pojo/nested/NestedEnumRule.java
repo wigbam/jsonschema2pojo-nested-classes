@@ -16,12 +16,15 @@
 
 package io.github.wigbam.jsonschema2pojo.nested;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.sun.codemodel.JClassContainer;
 import org.jsonschema2pojo.rules.EnumRule;
 import org.jsonschema2pojo.rules.RuleFactory;
 
-/** Reuses the upstream enum implementation but avoids enclosing-name collisions. */
+import com.fasterxml.jackson.databind.JsonNode;
+import com.sun.codemodel.JClassContainer;
+
+/**
+ * Reuses the upstream enum implementation but avoids enclosing-name collisions.
+ */
 final class NestedEnumRule extends EnumRule {
     private final RuleFactory ruleFactory;
 

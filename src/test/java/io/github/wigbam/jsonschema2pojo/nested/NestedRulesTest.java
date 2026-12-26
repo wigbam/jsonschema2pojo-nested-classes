@@ -1,29 +1,33 @@
 package io.github.wigbam.jsonschema2pojo.nested;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.net.URI;
+import java.util.List;
+
+import org.jsonschema2pojo.Schema;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.codemodel.JClass;
 import com.sun.codemodel.JCodeModel;
 import com.sun.codemodel.JDefinedClass;
 import com.sun.codemodel.JMod;
-import org.jsonschema2pojo.Schema;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-
-import java.net.URI;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class NestedRulesTest {
     private final NestedClassesRuleFactory factory = new NestedClassesRuleFactory();
     private final ObjectMapper json = new ObjectMapper();
     private final JCodeModel model = new JCodeModel();
 
-    private JsonNode node(String text) throws Exception { return json.readTree(text); }
+    private JsonNode node(String text) throws Exception {
+        return json.readTree(text);
+    }
 
-    @Test void rootAndUnknownOwnerUsePackage() throws Exception {
+    @Test
+    void rootAndUnknownOwnerUsePackage() throws Exception {
         var owner = model._class("example.Root");
         var root = new Schema(null, node("{}"), null);
         var child = new Schema(null, node("{}"), root);
@@ -32,10 +36,11 @@ class NestedRulesTest {
         assertSame(owner.getPackage(), factory.objectContainer(owner, child));
     }
 
-    @Test void lexicalAncestorsIgnoreKeywordNamesAndDecodePointerTokens() throws Exception {
+    @Test
+    void lexicalAncestorsIgnoreKeywordNamesAndDecodePointerTokens() throws Exception {
         var content = node("""
-          {"properties":{"a/b":{"properties":{"items":{"properties":{"detail":{}}}}}}}
-          """);
+                {"properties":{"a/b":{"properties":{"items":{"properties":{"detail":{}}}}}}}
+                """);
         var root = new Schema(null, content, null);
         var store = factory.getSchemaStore();
         String delimiters = factory.getGenerationConfig().getRefFragmentPathDelimiters();
@@ -54,7 +59,8 @@ class NestedRulesTest {
         assertSame(lexical, factory.objectContainer(rootType, child));
     }
 
-    @Test void nestedObjectRuleCreatesStaticClassAndResolvesCollisions() throws Exception {
+    @Test
+    void nestedObjectRuleCreatesStaticClassAndResolvesCollisions() throws Exception {
         var owner = model._class("example.Root");
         var content = node("{\"type\":\"object\",\"additionalProperties\":false}");
         var root = new Schema(null, content, null);
@@ -71,25 +77,25 @@ class NestedRulesTest {
         assertSame(first, a.getJavaType());
     }
 
-    @Test void schemaRuleReturnsCachedTypeWithoutCreatingAnotherClass() throws Exception {
+    @Test
+    void schemaRuleReturnsCachedTypeWithoutCreatingAnotherClass() throws Exception {
         var content = node("{\"type\":\"object\"}");
         var schema = new Schema(null, content, null);
         var existing = model._class("example.Existing");
         schema.setJavaType(existing);
-        assertSame(existing, factory.getSchemaRule().apply("Ignored", content, null,
-                model._package("example"), schema));
+        assertSame(existing, factory.getSchemaRule().apply("Ignored", content, null, model._package("example"), schema));
     }
 
     @ParameterizedTest
-    @CsvSource({"string,java.lang.String","integer,java.lang.Integer","boolean,java.lang.Boolean","number,java.lang.Double","null,java.lang.Object"})
+    @CsvSource({ "string,java.lang.String", "integer,java.lang.Integer", "boolean,java.lang.Boolean", "number,java.lang.Double", "null,java.lang.Object" })
     void scalarRuleMatchesUpstream(String type, String expected) throws Exception {
         var content = node("{\"type\":\"" + type + "\"}");
         var schema = new Schema(null, content, null);
-        assertEquals(expected, factory.getTypeRule().apply("Scalar", content, null,
-                model._package("example"), schema).fullName());
+        assertEquals(expected, factory.getTypeRule().apply("Scalar", content, null, model._package("example"), schema).fullName());
     }
 
-    @Test void emptyArrayIsListOfObjectAndUniqueArrayIsSet() throws Exception {
+    @Test
+    void emptyArrayIsListOfObjectAndUniqueArrayIsSet() throws Exception {
         var rule = new NestedArrayRule(factory);
         var pack = model._package("example");
         for (boolean unique : List.of(false, true)) {
@@ -102,7 +108,8 @@ class NestedRulesTest {
         }
     }
 
-    @Test void enumRuleAvoidsAllEnclosingNames() throws Exception {
+    @Test
+    void enumRuleAvoidsAllEnclosingNames() throws Exception {
         var outer = model._class("example.Root");
         var inner = outer._class(JMod.PUBLIC | JMod.STATIC, "Inner");
         var rule = new NestedEnumRule(factory);
@@ -112,7 +119,8 @@ class NestedRulesTest {
         assertEquals("Other", rule.getEnumName("Other", content, inner));
     }
 
-    @Test void binaryNamesCompareAcrossDifferentPathsAndCase() throws Exception {
+    @Test
+    void binaryNamesCompareAcrossDifferentPathsAndCase() throws Exception {
         var outer = model._class("example.Root");
         var branch = outer._class(JMod.PUBLIC | JMod.STATIC, "Address");
         branch._class(JMod.PUBLIC | JMod.STATIC, "Detail");
@@ -125,10 +133,18 @@ class NestedRulesTest {
         assertTrue(BinaryNames.taken(branch, "newtype"));
     }
 
-    @Test void builderBaseNameIsReserved() throws Exception {
+    @Test
+    void builderBaseNameIsReserved() throws Exception {
         var config = new org.jsonschema2pojo.DefaultGenerationConfig() {
-            @Override public boolean isGenerateBuilders() { return true; }
-            @Override public boolean isUseInnerClassBuilders() { return true; }
+            @Override
+            public boolean isGenerateBuilders() {
+                return true;
+            }
+
+            @Override
+            public boolean isUseInnerClassBuilders() {
+                return true;
+            }
         };
         var pack = model._package("example");
         model._class("example.Order$OrderBuilderBase");
@@ -136,16 +152,15 @@ class NestedRulesTest {
         assertFalse(BinaryNames.objectTaken(pack, "Other", config));
     }
 
-    @Test void lexicalAncestorParserDistinguishesStructuralSteps() throws Exception {
+    @Test
+    void lexicalAncestorParserDistinguishesStructuralSteps() throws Exception {
         var content = node("""
-          {"properties":{"arr":{"items":{"extends":{"properties":{"detail":{}}}}}}}
-          """);
+                {"properties":{"arr":{"items":{"extends":{"properties":{"detail":{}}}}}}}
+                """);
         var root = new Schema(null, content, null);
-        var child = factory.getSchemaStore().create(root, "#/properties/arr/items/extends/properties/detail",
-                factory.getGenerationConfig().getRefFragmentPathDelimiters());
+        var child = factory.getSchemaStore().create(root, "#/properties/arr/items/extends/properties/detail", factory.getGenerationConfig().getRefFragmentPathDelimiters());
         var ancestors = factory.lexicalAncestors(child);
-        assertEquals(List.of("extends", "items", "properties"),
-                ancestors.stream().map(NestedClassesRuleFactory.LexicalAncestor::keyword).toList());
+        assertEquals(List.of("extends", "items", "properties"), ancestors.stream().map(NestedClassesRuleFactory.LexicalAncestor::keyword).toList());
         assertTrue(ancestors.get(0).isStructural());
         assertTrue(ancestors.get(1).isStructural());
         assertFalse(ancestors.get(2).isStructural());
@@ -153,21 +168,21 @@ class NestedRulesTest {
         assertTrue(factory.lexicalAncestors(new Schema(URI.create("#/unknown"), node("{}"), root)).isEmpty());
     }
 
-    @Test void nestedArrayReusesAlreadyGeneratedItemsAndPreservesExistingType() throws Exception {
+    @Test
+    void nestedArrayReusesAlreadyGeneratedItemsAndPreservesExistingType() throws Exception {
         var content = node("{\"type\":\"array\",\"items\":{\"type\":\"string\"}}");
         var schema = new Schema(null, content, null);
-        var item = factory.getSchemaStore().create(schema, "#/items",
-                factory.getGenerationConfig().getRefFragmentPathDelimiters());
+        var item = factory.getSchemaStore().create(schema, "#/items", factory.getGenerationConfig().getRefFragmentPathDelimiters());
         item.setJavaType(model.ref(String.class));
         var existing = model.ref(java.util.List.class).narrow(model.ref(Integer.class));
         schema.setJavaType(existing);
-        JClass result = new NestedArrayRule(factory).apply("Values", content, null,
-                model._package("example"), schema);
+        JClass result = new NestedArrayRule(factory).apply("Values", content, null, model._package("example"), schema);
         assertEquals("java.lang.String", result.getTypeParameters().get(0).fullName());
         assertSame(existing, schema.getJavaType());
     }
 
-    @Test void legacyPathUsesReferringClassOnlyWithinSameDocument() throws Exception {
+    @Test
+    void legacyPathUsesReferringClassOnlyWithinSameDocument() throws Exception {
         var root = new Schema(URI.create("file:/Root.json"), node("{}"), null);
         var rootType = model._class("example.Root");
         var own = rootType._class(JMod.PUBLIC | JMod.STATIC, "Own");

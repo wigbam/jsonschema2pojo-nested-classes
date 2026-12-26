@@ -1,16 +1,21 @@
 package example.consumer;
-import com.sun.codemodel.JCodeModel;
-import org.jsonschema2pojo.SchemaMapper;
-import org.jsonschema2pojo.SchemaGenerator;
-import io.github.wigbam.jsonschema2pojo.nested.NestedClassesRuleFactory;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
+import org.jsonschema2pojo.SchemaGenerator;
+import org.jsonschema2pojo.SchemaMapper;
+
+import com.sun.codemodel.JCodeModel;
+
+import io.github.wigbam.jsonschema2pojo.nested.NestedClassesRuleFactory;
+
 /** Plain Java 8 so it also runs with jsonschema2pojo 1.2.x on a Java 8 JVM. */
 public final class ApiGenerator {
     public static final class CustomFactory extends NestedClassesRuleFactory {
-        @Override public org.jsonschema2pojo.rules.Rule<com.sun.codemodel.JDocCommentable, com.sun.codemodel.JDocComment> getDescriptionRule() {
+        @Override
+        public org.jsonschema2pojo.rules.Rule<com.sun.codemodel.JDocCommentable, com.sun.codemodel.JDocComment> getDescriptionRule() {
             org.jsonschema2pojo.rules.Rule<com.sun.codemodel.JDocCommentable, com.sun.codemodel.JDocComment> delegate = super.getDescriptionRule();
             return (name, node, parent, target, schema) -> {
                 com.sun.codemodel.JDocComment comment = delegate.apply(name, node, parent, target, schema);

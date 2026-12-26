@@ -16,16 +16,21 @@
 
 package io.github.wigbam.jsonschema2pojo.nested;
 
+import java.util.Iterator;
+
+import org.jsonschema2pojo.GenerationConfig;
+
 import com.sun.codemodel.JClass;
 import com.sun.codemodel.JClassContainer;
 import com.sun.codemodel.JDefinedClass;
 import com.sun.codemodel.JPackage;
-import java.util.Iterator;
-import org.jsonschema2pojo.GenerationConfig;
 
-/** Package-local binary class-file naming, independent of source nesting paths. */
+/**
+ * Package-local binary class-file naming, independent of source nesting paths.
+ */
 final class BinaryNames {
-    private BinaryNames() { }
+    private BinaryNames() {
+    }
 
     static String binaryName(JClass type) {
         JClass outer = type.outer();
@@ -38,44 +43,44 @@ final class BinaryNames {
 
     // Only descend into branches which could contain the requested binary name.
     // Case-independent comparison also protects case-insensitive file systems.
-    private static boolean contains(Iterator<JDefinedClass> classes, String prefix,
-                                    String wanted, JDefinedClass except) {
+    private static boolean contains(Iterator<JDefinedClass> classes, String prefix, String wanted, JDefinedClass except) {
         while (classes.hasNext()) {
             JDefinedClass type = classes.next();
             String binary = prefix + type.name();
-            if (type != except && binary.equalsIgnoreCase(wanted)) return true;
+            if (type != except && binary.equalsIgnoreCase(wanted))
+                return true;
             String childPrefix = binary + "$";
-            if (wanted.regionMatches(true, 0, childPrefix, 0, childPrefix.length())
-                    && contains(type.classes(), childPrefix, wanted, except)) return true;
+            if (wanted.regionMatches(true, 0, childPrefix, 0, childPrefix.length()) && contains(type.classes(), childPrefix, wanted, except))
+                return true;
         }
         return false;
     }
 
     static boolean taken(JClassContainer container, String name) {
         // Java also prohibits member types from shadowing an enclosing type.
-        for (JClass owner = container instanceof JDefinedClass ? (JDefinedClass) container : null;
-             owner != null; owner = owner.outer()) {
-            if (owner.name().equalsIgnoreCase(name)) return true;
+        for (JClass owner = container instanceof JDefinedClass ? (JDefinedClass) container : null; owner != null; owner = owner.outer()) {
+            if (owner.name().equalsIgnoreCase(name))
+                return true;
         }
         return contains(container.getPackage().classes(), "", candidate(container, name), null);
     }
 
     static boolean objectTaken(JClassContainer container, String name, GenerationConfig config) {
-        if (taken(container, name)) return true;
-        if (!config.isGenerateBuilders() || !config.isUseInnerClassBuilders()) return false;
+        if (taken(container, name))
+            return true;
+        if (!config.isGenerateBuilders() || !config.isUseInnerClassBuilders())
+            return false;
         // The upstream default inner builders are emitted before the properties.
         String builder = candidate(container, name) + "$" + name + "Builder";
         JPackage pkg = container.getPackage();
-        return contains(pkg.classes(), "", builder, null)
-                || contains(pkg.classes(), "", builder + "Base", null);
+        return contains(pkg.classes(), "", builder, null) || contains(pkg.classes(), "", builder + "Base", null);
     }
 
     /** Explicit javaType names are not renamed. Reject a binary-only conflict. */
     static void validate(JDefinedClass type) {
         String binary = binaryName(type);
         if (contains(type.getPackage().classes(), "", binary, type)) {
-            throw new IllegalStateException("Conflicting generated binary class name "
-                    + type.getPackage().name() + "." + binary + " for explicit javaType");
+            throw new IllegalStateException("Conflicting generated binary class name " + type.getPackage().name() + "." + binary + " for explicit javaType");
         }
         type.classes().forEachRemaining(BinaryNames::validate);
     }

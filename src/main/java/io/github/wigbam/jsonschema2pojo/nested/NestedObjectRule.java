@@ -17,8 +17,6 @@
 
 package io.github.wigbam.jsonschema2pojo.nested;
 
-import org.jsonschema2pojo.rules.*;
-
 import static org.jsonschema2pojo.util.TypeUtil.*;
 
 import java.util.Arrays;
@@ -29,7 +27,9 @@ import java.util.Map;
 import java.util.Set;
 
 import org.jsonschema2pojo.Schema;
+import org.jsonschema2pojo.rules.*;
 import org.jsonschema2pojo.util.AnnotationHelper;
+import org.jsonschema2pojo.util.MakeUniqueClassName;
 import org.jsonschema2pojo.util.ParcelableHelper;
 import org.jsonschema2pojo.util.ReflectionHelper;
 import org.jsonschema2pojo.util.SerializableHelper;
@@ -39,6 +39,7 @@ import com.sun.codemodel.ClassType;
 import com.sun.codemodel.JBlock;
 import com.sun.codemodel.JClass;
 import com.sun.codemodel.JClassAlreadyExistsException;
+import com.sun.codemodel.JClassContainer;
 import com.sun.codemodel.JConditional;
 import com.sun.codemodel.JDefinedClass;
 import com.sun.codemodel.JExpr;
@@ -48,8 +49,6 @@ import com.sun.codemodel.JFieldVar;
 import com.sun.codemodel.JMethod;
 import com.sun.codemodel.JMod;
 import com.sun.codemodel.JOp;
-import com.sun.codemodel.JClassContainer;
-import org.jsonschema2pojo.util.MakeUniqueClassName;
 import com.sun.codemodel.JType;
 import com.sun.codemodel.JVar;
 
@@ -75,8 +74,8 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
     /**
      * Applies this schema rule to take the required code generation steps.
      * <p>
-     * When this rule is applied for schemas of type object, the properties of
-     * the schema are used to generate a new Java class and determine its
+     * When this rule is applied for schemas of type object, the properties of the
+     * schema are used to generate a new Java class and determine its
      * characteristics. See other implementers of {@link Rule} for details.
      */
     @Override
@@ -106,7 +105,7 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
         }
 
         // Creates the class definition for the builder
-        if(ruleFactory.getGenerationConfig().isGenerateBuilders() && ruleFactory.getGenerationConfig().isUseInnerClassBuilders()){
+        if (ruleFactory.getGenerationConfig().isGenerateBuilders() && ruleFactory.getGenerationConfig().isUseInnerClassBuilders()) {
             ruleFactory.getBuilderRule().apply(nodeName, node, parent, jclass, schema);
         }
 
@@ -123,7 +122,7 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
         if (node.has("required")) {
             ruleFactory.getRequiredArrayRule().apply(nodeName, node.get("required"), node, jclass, schema);
         }
-       
+
         if (ruleFactory.getGenerationConfig().isIncludeGeneratedAnnotation()) {
             AnnotationHelper.addGeneratedAnnotation(ruleFactory.getGenerationConfig(), jclass);
         }
@@ -167,17 +166,15 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
         }
     }
 
-
-
     /**
      * Creates a new Java class that will be generated.
      *
      * @param nodeName
      *            the node name which may be used to dictate the new class name
      * @param node
-     *            the node representing the schema that caused the need for a
-     *            new class. This node may include a 'javaType' property which
-     *            if present will override the fully qualified name of the newly
+     *            the node representing the schema that caused the need for a new
+     *            class. This node may include a 'javaType' property which if
+     *            present will override the fully qualified name of the newly
      *            generated class.
      * @param container
      *            the enclosing class
@@ -198,8 +195,7 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
         } catch (JClassAlreadyExistsException e) {
             // nameTaken() already reserved this name, so reaching here is a bug.
             // Never reuse the existing class: it was generated from a different schema.
-            throw new IllegalStateException("Nested class name " + name + " collides with "
-                    + e.getExistingClass().fullName() + " in " + container, e);
+            throw new IllegalStateException("Nested class name " + name + " collides with " + e.getExistingClass().fullName() + " in " + container, e);
         }
     }
 
@@ -216,13 +212,7 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
         JVar sb = body.decl(stringBuilderClass, "sb", JExpr._new(stringBuilderClass));
 
         // Write the header, e.g.: example.domain.MyClass@85e382a7[
-        body.add(sb
-                .invoke("append").arg(jclass.dotclass().invoke("getName"))
-                .invoke("append").arg(JExpr.lit('@'))
-                .invoke("append").arg(
-                        jclass.owner().ref(Integer.class).staticInvoke("toHexString").arg(
-                                jclass.owner().ref(System.class).staticInvoke("identityHashCode").arg(JExpr._this())))
-                .invoke("append").arg(JExpr.lit('[')));
+        body.add(sb.invoke("append").arg(jclass.dotclass().invoke("getName")).invoke("append").arg(JExpr.lit('@')).invoke("append").arg(jclass.owner().ref(Integer.class).staticInvoke("toHexString").arg(jclass.owner().ref(System.class).staticInvoke("identityHashCode").arg(JExpr._this()))).invoke("append").arg(JExpr.lit('[')));
 
         // If this has a parent class, include its toString()
         if (!jclass._extends().fullName().equals(Object.class.getName())) {
@@ -233,26 +223,18 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
 
             // If super.toString() is in the Clazz@2ee6529d[field=10] format, extract the fields
             // from the wrapper
-            JVar contentStart = superToStringBlock.decl(jclass.owner().INT, "contentStart",
-                    superString.invoke("indexOf").arg(JExpr.lit('[')));
-            JVar contentEnd = superToStringBlock.decl(jclass.owner().INT, "contentEnd",
-                    superString.invoke("lastIndexOf").arg(JExpr.lit(']')));
+            JVar contentStart = superToStringBlock.decl(jclass.owner().INT, "contentStart", superString.invoke("indexOf").arg(JExpr.lit('[')));
+            JVar contentEnd = superToStringBlock.decl(jclass.owner().INT, "contentEnd", superString.invoke("lastIndexOf").arg(JExpr.lit(']')));
 
-            JConditional superToStringInnerConditional = superToStringBlock._if(
-                    contentStart.gte(JExpr.lit(0)).cand(contentEnd.gt(contentStart)));
+            JConditional superToStringInnerConditional = superToStringBlock._if(contentStart.gte(JExpr.lit(0)).cand(contentEnd.gt(contentStart)));
 
-            superToStringInnerConditional._then().add(
-                    sb.invoke("append")
-                    .arg(superString)
-                    .arg(contentStart.plus(JExpr.lit(1)))
-                    .arg(contentEnd));
+            superToStringInnerConditional._then().add(sb.invoke("append").arg(superString).arg(contentStart.plus(JExpr.lit(1))).arg(contentEnd));
 
             // Otherwise, just append super.toString()
             superToStringInnerConditional._else().add(sb.invoke("append").arg(superString));
 
             // Append a comma if needed
-            body._if(sb.invoke("length").gt(baseLength))
-            ._then().add(sb.invoke("append").arg(JExpr.lit(',')));
+            body._if(sb.invoke("length").gt(baseLength))._then().add(sb.invoke("append").arg(JExpr.lit(',')));
         }
 
         // For each included instance field, add to the StringBuilder in the field=value format
@@ -273,39 +255,20 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
                 }
 
                 // Leverage Arrays.toString()
-                body.add(sb.invoke("append")
-                        .arg(JOp.cond(
-                                JExpr.refthis(fieldVar.name()).eq(JExpr._null()),
-                                JExpr.lit("<null>"),
-                                jclass.owner().ref(Arrays.class).staticInvoke("toString")
-                                .arg(JExpr.refthis(fieldVar.name()))
-                                .invoke("replace").arg(JExpr.lit('[')).arg(JExpr.lit('{'))
-                                .invoke("replace").arg(JExpr.lit(']')).arg(JExpr.lit('}'))
-                                .invoke("replace").arg(JExpr.lit(", ")).arg(JExpr.lit(",")))));
+                body.add(sb.invoke("append").arg(JOp.cond(JExpr.refthis(fieldVar.name()).eq(JExpr._null()), JExpr.lit("<null>"), jclass.owner().ref(Arrays.class).staticInvoke("toString").arg(JExpr.refthis(fieldVar.name())).invoke("replace").arg(JExpr.lit('[')).arg(JExpr.lit('{')).invoke("replace").arg(JExpr.lit(']')).arg(JExpr.lit('}')).invoke("replace").arg(JExpr.lit(", ")).arg(JExpr.lit(",")))));
             } else {
-                body.add(sb.invoke("append")
-                        .arg(JOp.cond(
-                                JExpr.refthis(fieldVar.name()).eq(JExpr._null()),
-                                JExpr.lit("<null>"),
-                                JExpr.refthis(fieldVar.name()))));
+                body.add(sb.invoke("append").arg(JOp.cond(JExpr.refthis(fieldVar.name()).eq(JExpr._null()), JExpr.lit("<null>"), JExpr.refthis(fieldVar.name()))));
             }
 
             body.add(sb.invoke("append").arg(JExpr.lit(',')));
         }
 
         // Add the trailer
-        JConditional trailerConditional = body._if(
-                sb.invoke("charAt").arg(sb.invoke("length").minus(JExpr.lit(1)))
-                .eq(JExpr.lit(',')));
+        JConditional trailerConditional = body._if(sb.invoke("charAt").arg(sb.invoke("length").minus(JExpr.lit(1))).eq(JExpr.lit(',')));
 
-        trailerConditional._then().add(
-                sb.invoke("setCharAt")
-                .arg(sb.invoke("length").minus(JExpr.lit(1)))
-                .arg(JExpr.lit(']')));
+        trailerConditional._then().add(sb.invoke("setCharAt").arg(sb.invoke("length").minus(JExpr.lit(1))).arg(JExpr.lit(']')));
 
-        trailerConditional._else().add(
-                sb.invoke("append").arg(JExpr.lit(']')));
-
+        trailerConditional._else().add(sb.invoke("append").arg(JExpr.lit(']')));
 
         body._return(sb.invoke("toString"));
 
@@ -338,8 +301,7 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
                 } else if ("double".equals(fieldVar.type().name())) {
                     JClass doubleClass = jclass.owner().ref(Double.class);
                     JExpression longField = doubleClass.staticInvoke("doubleToLongBits").arg(fieldRef);
-                    fieldHash = JExpr.cast(jclass.owner().INT,
-                            longField.xor(longField.shrz(JExpr.lit(32))));
+                    fieldHash = JExpr.cast(jclass.owner().INT, longField.xor(longField.shrz(JExpr.lit(32))));
                 } else if ("float".equals(fieldVar.type().name())) {
                     fieldHash = jclass.owner().ref(Float.class).staticInvoke("floatToIntBits").arg(fieldRef);
                 } else {
@@ -376,7 +338,7 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
             if (node.has("excludedFromEqualsAndHashCode")) {
                 JsonNode excludedArray = node.get("excludedFromEqualsAndHashCode");
 
-                for (Iterator<JsonNode> iterator = excludedArray.elements(); iterator.hasNext(); ) {
+                for (Iterator<JsonNode> iterator = excludedArray.elements(); iterator.hasNext();) {
                     String excludedPropertyName = iterator.next().asText();
                     JsonNode excludedPropertyNode = properties.get(excludedPropertyName);
                     filteredFields.remove(ruleFactory.getNameHelper().getPropertyName(excludedPropertyName, excludedPropertyNode));
@@ -387,8 +349,7 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
                 String propertyName = entry.getKey();
                 JsonNode propertyNode = entry.getValue();
 
-                if (propertyNode.has("excludedFromEqualsAndHashCode") &&
-                        propertyNode.get("excludedFromEqualsAndHashCode").asBoolean()) {
+                if (propertyNode.has("excludedFromEqualsAndHashCode") && propertyNode.get("excludedFromEqualsAndHashCode").asBoolean()) {
                     filteredFields.remove(ruleFactory.getNameHelper().getPropertyName(propertyName, propertyNode));
                 }
             }
@@ -430,12 +391,10 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
             if (fieldVar.type().isPrimitive()) {
                 if ("double".equals(fieldVar.type().name())) {
                     JClass doubleClass = jclass.owner().ref(Double.class);
-                    fieldEquals = doubleClass.staticInvoke("doubleToLongBits").arg(thisFieldRef).eq(
-                            doubleClass.staticInvoke("doubleToLongBits").arg(otherFieldRef));
+                    fieldEquals = doubleClass.staticInvoke("doubleToLongBits").arg(thisFieldRef).eq(doubleClass.staticInvoke("doubleToLongBits").arg(otherFieldRef));
                 } else if ("float".equals(fieldVar.type().name())) {
                     JClass floatClass = jclass.owner().ref(Float.class);
-                    fieldEquals = floatClass.staticInvoke("floatToIntBits").arg(thisFieldRef).eq(
-                            floatClass.staticInvoke("floatToIntBits").arg(otherFieldRef));
+                    fieldEquals = floatClass.staticInvoke("floatToIntBits").arg(thisFieldRef).eq(floatClass.staticInvoke("floatToIntBits").arg(otherFieldRef));
                 } else {
                     fieldEquals = thisFieldRef.eq(otherFieldRef);
                 }
@@ -446,9 +405,7 @@ final class NestedObjectRule implements Rule<JClassContainer, JType> {
 
                 fieldEquals = jclass.owner().ref(Arrays.class).staticInvoke("equals").arg(thisFieldRef).arg(otherFieldRef);
             } else {
-                fieldEquals = thisFieldRef.eq(otherFieldRef).cor(
-                        thisFieldRef.ne(JExpr._null())
-                        .cand(thisFieldRef.invoke("equals").arg(otherFieldRef)));
+                fieldEquals = thisFieldRef.eq(otherFieldRef).cor(thisFieldRef.ne(JExpr._null()).cand(thisFieldRef.invoke("equals").arg(otherFieldRef)));
             }
 
             // Chain the equality of this field with the previous comparisons
